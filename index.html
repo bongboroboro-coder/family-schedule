@@ -67,13 +67,59 @@
       cursor: pointer;
     }
     .view-btn.active { background: white; color: var(--primary); box-shadow: 0 2px 5px rgba(0,0,0,0.06); }
-    .date-nav {
+
+    /* 주간 요일 버튼 영역 */
+    .week-box {
+      margin: 6px 14px 10px;
+      background: white;
+      border-radius: 18px;
+      padding: 10px 10px 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.04);
+    }
+    .week-top {
       display: flex; justify-content: space-between; align-items: center;
-      padding: 8px 20px; font-weight: 700; font-size: 16px;
+      margin-bottom: 8px; padding: 0 4px;
+    }
+    .week-title { font-size: 14px; font-weight: 700; color: var(--text); }
+    .week-controls { display: flex; align-items: center; gap: 6px; }
+    .today-chip {
+      border: none; background: var(--primary-light); color: #D6456B;
+      font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 10px; cursor: pointer;
     }
     .nav-arrow {
-      background: white; border: 1px solid var(--border); width: 32px; height: 32px;
+      background: #FFF5F7; border: 1px solid var(--border); width: 28px; height: 28px;
       border-radius: 50%; font-weight: bold; color: var(--primary); cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; font-size: 12px;
+    }
+    .weekday-row {
+      display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px;
+    }
+    .day-pill {
+      border: 1.5px solid transparent;
+      background: #FFF9FA;
+      border-radius: 14px;
+      padding: 7px 2px;
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      cursor: pointer; font-family: inherit;
+    }
+    .day-pill .w-name { font-size: 12px; font-weight: 700; color: var(--sub); }
+    .day-pill.sun .w-name { color: #E05A70; }
+    .day-pill.sat .w-name { color: #4A89DC; }
+    .day-pill .w-num { font-size: 14px; font-weight: 800; color: var(--text); }
+    .day-pill .w-dots { display: flex; gap: 2px; min-height: 6px; align-items: center; }
+    .day-pill.today-mark .w-num { color: var(--primary); text-decoration: underline; }
+    .day-pill.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      box-shadow: 0 4px 10px rgba(255, 139, 167, 0.35);
+    }
+    .day-pill.active .w-name,
+    .day-pill.active .w-num { color: white; }
+
+    /* 월간 달력 영역 */
+    .month-nav {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 4px 20px 8px; font-weight: 700; font-size: 16px;
     }
     .calendar-grid {
       display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px;
@@ -89,6 +135,7 @@
     .cal-day.today { color: var(--primary); font-weight: 900; }
     .dot-row { display: flex; gap: 2px; margin-top: 4px; flex-wrap: wrap; justify-content: center; }
     .dot { width: 6px; height: 6px; border-radius: 50%; }
+
     .section-title {
       padding: 6px 18px; font-size: 14px; font-weight: 700; color: var(--sub);
       display: flex; justify-content: space-between; align-items: center;
@@ -172,17 +219,30 @@
 </div>
 
 <div class="view-switch">
-  <button class="view-btn active" id="btnDayView">오늘/날짜별 보기</button>
+  <button class="view-btn active" id="btnDayView">요일/날짜별 보기</button>
   <button class="view-btn" id="btnMonthView">월간 달력 보기</button>
 </div>
 
-<div class="date-nav">
-  <button class="nav-arrow" id="prevBtn">◀</button>
-  <span id="currentDateLabel"></span>
-  <button class="nav-arrow" id="nextBtn">▶</button>
+<!-- 일·월·화·수·목·금·토 요일 버튼 -->
+<div class="week-box" id="weekSection">
+  <div class="week-top">
+    <span class="week-title" id="weekRangeLabel"></span>
+    <div class="week-controls">
+      <button class="today-chip" id="goTodayBtn">오늘</button>
+      <button class="nav-arrow" id="prevWeekBtn">◀</button>
+      <button class="nav-arrow" id="nextWeekBtn">▶</button>
+    </div>
+  </div>
+  <div class="weekday-row" id="weekdayRow"></div>
 </div>
 
+<!-- 월간 달력 영역 -->
 <div id="calendarSection" style="display:none;">
+  <div class="month-nav">
+    <button class="nav-arrow" id="prevMonthBtn">◀</button>
+    <span id="monthLabel"></span>
+    <button class="nav-arrow" id="nextMonthBtn">▶</button>
+  </div>
   <div class="calendar-grid" id="calendarGrid"></div>
 </div>
 
@@ -255,6 +315,7 @@
 <script>
   const FIREBASE_DB_URL = "https://family-68977-default-rtdb.firebaseio.com";
   const LOCAL_KEY = "family_schedule_backup_v1";
+  const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
   const MEMBER_COLORS = {
     "하윤": "#FF8BA7",
@@ -299,14 +360,12 @@
         render();
       }, (err) => {
         document.getElementById("syncStatus").textContent = "🟡 기기 저장 모드";
-        console.warn("Firebase read error:", err);
       });
     } else {
       document.getElementById("syncStatus").textContent = "🟡 기기 저장 모드";
     }
   } catch (e) {
     document.getElementById("syncStatus").textContent = "🟡 기기 저장 모드";
-    console.warn("Firebase init error:", e);
   }
 
   function formatDateStr(date) {
@@ -314,6 +373,12 @@
     const m = String(date.getMonth() + 1).padStart(2, "0");
     const d = String(date.getDate()).padStart(2, "0");
     return `${y}-${m}-${d}`;
+  }
+
+  function getSundayOfWeek(dateObj) {
+    const d = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate());
+    d.setDate(d.getDate() - d.getDay());
+    return d;
   }
 
   function getSchedulesForDate(dateObj) {
@@ -331,25 +396,72 @@
   }
 
   function render() {
-    const label = document.getElementById("currentDateLabel");
+    const weekSec = document.getElementById("weekSection");
     const calSec = document.getElementById("calendarSection");
 
     if (viewMode === "day") {
+      weekSec.style.display = "block";
       calSec.style.display = "none";
-      const days = ["일", "월", "화", "수", "목", "금", "토"];
-      label.textContent = `${currentDate.getFullYear()}년 ${currentDate.getMonth() + 1}월 ${currentDate.getDate()}일 (${days[currentDate.getDay()]})`;
+      renderWeekButtons();
     } else {
+      weekSec.style.display = "none";
       calSec.style.display = "block";
-      label.textContent = `${currentDate.getFullYear()}년 ${currentDate.getMonth() + 1}월`;
+      document.getElementById("monthLabel").textContent = `${currentDate.getFullYear()}년 ${currentDate.getMonth() + 1}월`;
       renderCalendar();
     }
     renderList();
   }
 
+  function renderWeekButtons() {
+    const sunday = getSundayOfWeek(currentDate);
+    const saturday = new Date(sunday);
+    saturday.setDate(sunday.getDate() + 6);
+
+    document.getElementById("weekRangeLabel").textContent =
+      `${sunday.getMonth() + 1}/${sunday.getDate()}(일) ~ ${saturday.getMonth() + 1}/${saturday.getDate()}(토)`;
+
+    const row = document.getElementById("weekdayRow");
+    row.innerHTML = "";
+    const todayStr = formatDateStr(new Date());
+    const selectedStr = formatDateStr(currentDate);
+
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(sunday);
+      d.setDate(sunday.getDate() + i);
+      const dStr = formatDateStr(d);
+      const dayItems = getSchedulesForDate(d);
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "day-pill";
+      if (i === 0) btn.classList.add("sun");
+      if (i === 6) btn.classList.add("sat");
+      if (dStr === todayStr) btn.classList.add("today-mark");
+      if (dStr === selectedStr) btn.classList.add("active");
+
+      const dotsHtml = dayItems.slice(0, 3).map(it => {
+        const bg = dStr === selectedStr ? "#FFFFFF" : (MEMBER_COLORS[it.member] || "#FF8BA7");
+        return `<span class="dot" style="background:${bg}"></span>`;
+      }).join("");
+
+      btn.innerHTML = `
+        <span class="w-name">${WEEKDAYS[i]}</span>
+        <span class="w-num">${d.getDate()}</span>
+        <span class="w-dots">${dotsHtml}</span>
+      `;
+
+      btn.onclick = () => {
+        currentDate = d;
+        render();
+      };
+      row.appendChild(btn);
+    }
+  }
+
   function renderCalendar() {
     const grid = document.getElementById("calendarGrid");
     grid.innerHTML = "";
-    ["일", "월", "화", "수", "목", "금", "토"].forEach(d => {
+    WEEKDAYS.forEach(d => {
       const el = document.createElement("div");
       el.className = "cal-head";
       el.textContent = d;
@@ -399,7 +511,9 @@
   function renderList() {
     const list = document.getElementById("scheduleList");
     const items = getSchedulesForDate(currentDate);
-    document.getElementById("listTitle").textContent = `${formatDateStr(currentDate)} 일정 (${items.length}건)`;
+    const wName = WEEKDAYS[currentDate.getDay()];
+    document.getElementById("listTitle").textContent =
+      `${currentDate.getMonth() + 1}월 ${currentDate.getDate()}일 (${wName}) 일정 (${items.length}건)`;
 
     if (items.length === 0) {
       list.innerHTML = `<div class="empty-msg">등록된 일정이 없어요 🌸<br>오른쪽 아래 + 버튼을 눌러 추가해 보세요!</div>`;
@@ -454,14 +568,24 @@
     render();
   };
 
-  document.getElementById("prevBtn").onclick = () => {
-    if (viewMode === "day") currentDate.setDate(currentDate.getDate() - 1);
-    else currentDate.setMonth(currentDate.getMonth() - 1);
+  document.getElementById("prevWeekBtn").onclick = () => {
+    currentDate.setDate(currentDate.getDate() - 7);
     render();
   };
-  document.getElementById("nextBtn").onclick = () => {
-    if (viewMode === "day") currentDate.setDate(currentDate.getDate() + 1);
-    else currentDate.setMonth(currentDate.getMonth() + 1);
+  document.getElementById("nextWeekBtn").onclick = () => {
+    currentDate.setDate(currentDate.getDate() + 7);
+    render();
+  };
+  document.getElementById("goTodayBtn").onclick = () => {
+    currentDate = new Date();
+    render();
+  };
+  document.getElementById("prevMonthBtn").onclick = () => {
+    currentDate.setMonth(currentDate.getMonth() - 1);
+    render();
+  };
+  document.getElementById("nextMonthBtn").onclick = () => {
+    currentDate.setMonth(currentDate.getMonth() + 1);
     render();
   };
 
@@ -470,109 +594,4 @@
     document.getElementById("modalTitle").textContent = "✨ 새 일정 등록";
     document.getElementById("editId").value = "";
     document.getElementById("inputMember").value = selectedMember === "전체" ? "하윤" : selectedMember;
-    document.getElementById("inputType").value = "학원";
-    document.getElementById("inputTitle").value = "";
-    document.getElementById("inputDate").value = formatDateStr(currentDate);
-    document.getElementById("inputStart").value = "14:00";
-    document.getElementById("inputEnd").value = "15:30";
-    document.getElementById("inputRepeatWeekly").checked = false;
-    document.getElementById("inputAlarm5").checked = true;
-    modal.classList.add("open");
-  };
-
-  window.openEditModal = (id) => {
-    const item = schedules.find(s => String(s.id) === String(id));
-    if (!item) return;
-    document.getElementById("modalTitle").textContent = "✏️ 일정 수정";
-    document.getElementById("editId").value = item.id;
-    document.getElementById("inputMember").value = item.member;
-    document.getElementById("inputType").value = item.type;
-    document.getElementById("inputTitle").value = item.title;
-    document.getElementById("inputDate").value = item.date;
-    document.getElementById("inputStart").value = item.start;
-    document.getElementById("inputEnd").value = item.end;
-    document.getElementById("inputRepeatWeekly").checked = !!item.repeatWeekly;
-    document.getElementById("inputAlarm5").checked = !!item.alarm5;
-    modal.classList.add("open");
-  };
-
-  document.getElementById("closeModalBtn").onclick = () => modal.classList.remove("open");
-
-  document.getElementById("saveBtn").onclick = () => {
-    const title = document.getElementById("inputTitle").value.trim();
-    if (!title) { alert("일정 제목을 입력해 주세요."); return; }
-
-    const data = {
-      member: document.getElementById("inputMember").value,
-      type: document.getElementById("inputType").value,
-      title,
-      date: document.getElementById("inputDate").value,
-      start: document.getElementById("inputStart").value,
-      end: document.getElementById("inputEnd").value,
-      repeatWeekly: document.getElementById("inputRepeatWeekly").checked,
-      alarm5: document.getElementById("inputAlarm5").checked
-    };
-
-    const editId = document.getElementById("editId").value;
-
-    if (dbRef) {
-      if (editId) dbRef.child(editId).update(data);
-      else dbRef.push(data);
-    } else {
-      if (editId) {
-        schedules = schedules.map(s => String(s.id) === String(editId) ? { id: editId, ...data } : s);
-      } else {
-        schedules.push({ id: String(Date.now()), ...data });
-      }
-      saveLocal();
-      render();
-    }
-    modal.classList.remove("open");
-  };
-
-  window.deleteSchedule = (id) => {
-    if (!confirm("이 일정을 삭제할까요?")) return;
-    if (dbRef) {
-      dbRef.child(id).remove();
-    } else {
-      schedules = schedules.filter(s => String(s.id) !== String(id));
-      saveLocal();
-      render();
-    }
-  };
-
-  function requestAlarmPermission() {
-    if ("Notification" in window) {
-      Notification.requestPermission().then(res => {
-        if (res === "granted") alert("알람이 허용되었습니다! 끝나기 5분 전에 알려드릴게요 🔔");
-      });
-    }
-  }
-
-  setInterval(() => {
-    const now = new Date();
-    const todayItems = getSchedulesForDate(now);
-    const nowMins = now.getHours() * 60 + now.getMinutes();
-
-    todayItems.forEach(item => {
-      if (!item.alarm5 || !item.end) return;
-      const [eh, em] = item.end.split(":").map(Number);
-      const endMins = eh * 60 + em;
-      const key = `${formatDateStr(now)}_${item.id}`;
-
-      if (endMins - nowMins === 5 && !notifiedKeys.has(key)) {
-        notifiedKeys.add(key);
-        const msg = `⏰ [${item.member}] ${item.title} 종료 5분 전입니다! (${item.end})`;
-        if ("Notification" in window && Notification.permission === "granted") {
-          new Notification("우리집 스케줄 알림", { body: msg });
-        } else {
-          alert(msg);
-        }
-      }
-    });
-  }, 15000);
-
-  render();
-</script>
-</body>
-</html>
+    document.getElementById("inputType").value = "
