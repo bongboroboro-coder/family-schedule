@@ -594,4 +594,109 @@
     document.getElementById("modalTitle").textContent = "✨ 새 일정 등록";
     document.getElementById("editId").value = "";
     document.getElementById("inputMember").value = selectedMember === "전체" ? "하윤" : selectedMember;
-    document.getElementById("inputType").value = "
+    document.getElementById("inputType").value = "학원";
+    document.getElementById("inputTitle").value = "";
+    document.getElementById("inputDate").value = formatDateStr(currentDate);
+    document.getElementById("inputStart").value = "14:00";
+    document.getElementById("inputEnd").value = "15:30";
+    document.getElementById("inputRepeatWeekly").checked = false;
+    document.getElementById("inputAlarm5").checked = true;
+    modal.classList.add("open");
+  };
+
+  window.openEditModal = (id) => {
+    const item = schedules.find(s => String(s.id) === String(id));
+    if (!item) return;
+    document.getElementById("modalTitle").textContent = "✏️ 일정 수정";
+    document.getElementById("editId").value = item.id;
+    document.getElementById("inputMember").value = item.member;
+    document.getElementById("inputType").value = item.type;
+    document.getElementById("inputTitle").value = item.title;
+    document.getElementById("inputDate").value = item.date;
+    document.getElementById("inputStart").value = item.start;
+    document.getElementById("inputEnd").value = item.end;
+    document.getElementById("inputRepeatWeekly").checked = !!item.repeatWeekly;
+    document.getElementById("inputAlarm5").checked = !!item.alarm5;
+    modal.classList.add("open");
+  };
+
+  document.getElementById("closeModalBtn").onclick = () => modal.classList.remove("open");
+
+  document.getElementById("saveBtn").onclick = () => {
+    const title = document.getElementById("inputTitle").value.trim();
+    if (!title) { alert("일정 제목을 입력해 주세요."); return; }
+
+    const data = {
+      member: document.getElementById("inputMember").value,
+      type: document.getElementById("inputType").value,
+      title,
+      date: document.getElementById("inputDate").value,
+      start: document.getElementById("inputStart").value,
+      end: document.getElementById("inputEnd").value,
+      repeatWeekly: document.getElementById("inputRepeatWeekly").checked,
+      alarm5: document.getElementById("inputAlarm5").checked
+    };
+
+    const editId = document.getElementById("editId").value;
+
+    if (dbRef) {
+      if (editId) dbRef.child(editId).update(data);
+      else dbRef.push(data);
+    } else {
+      if (editId) {
+        schedules = schedules.map(s => String(s.id) === String(editId) ? { id: editId, ...data } : s);
+      } else {
+        schedules.push({ id: String(Date.now()), ...data });
+      }
+      saveLocal();
+      render();
+    }
+    modal.classList.remove("open");
+  };
+
+  window.deleteSchedule = (id) => {
+    if (!confirm("이 일정을 삭제할까요?")) return;
+    if (dbRef) {
+      dbRef.child(id).remove();
+    } else {
+      schedules = schedules.filter(s => String(s.id) !== String(id));
+      saveLocal();
+      render();
+    }
+  };
+
+  function requestAlarmPermission() {
+    if ("Notification" in window) {
+      Notification.requestPermission().then(res => {
+        if (res === "granted") alert("알람이 허용되었습니다! 끝나기 5분 전에 알려드릴게요 🔔");
+      });
+    }
+  }
+
+  setInterval(() => {
+    const now = new Date();
+    const todayItems = getSchedulesForDate(now);
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+
+    todayItems.forEach(item => {
+      if (!item.alarm5 || !item.end) return;
+      const [eh, em] = item.end.split(":").map(Number);
+      const endMins = eh * 60 + em;
+      const key = `${formatDateStr(now)}_${item.id}`;
+
+      if (endMins - nowMins === 5 && !notifiedKeys.has(key)) {
+        notifiedKeys.add(key);
+        const msg = `⏰ [${item.member}] ${item.title} 종료 5분 전입니다! (${item.end})`;
+        if ("Notification" in window && Notification.permission === "granted") {
+          new Notification("우리집 스케줄 알림", { body: msg });
+        } else {
+          alert(msg);
+        }
+      }
+    });
+  }, 15000);
+
+  render();
+</script>
+</body>
+</html>
