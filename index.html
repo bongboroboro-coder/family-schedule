@@ -77,7 +77,6 @@
       box-shadow: 0 2px 6px rgba(255, 59, 48, 0.35);
     }
 
-    /* 앱 실행 시 새 메모 알림 배너 */
     .new-memo-banner {
       display: none;
       margin: 8px 16px 2px;
@@ -242,8 +241,10 @@
     }
     .chat-textarea:focus { border-color: var(--primary); }
     .composer-actions {
-      display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px;
     }
+    .lock-info-txt { font-size: 11px; color: var(--sub); }
+    .composer-btn-group { display: flex; gap: 8px; }
     .btn-memo-send {
       background: var(--primary); color: white; border: none;
       padding: 8px 18px; border-radius: 12px; font-size: 13px; font-weight: 700; cursor: pointer;
@@ -268,6 +269,10 @@
     .memo-phone-tag {
       font-size: 11px; font-weight: 700; color: #5C4D50;
       background: #F5EFF1; padding: 2px 8px; border-radius: 8px;
+    }
+    .memo-mine-tag {
+      font-size: 10px; font-weight: 700; color: #D6456B;
+      background: #FFE5EC; padding: 2px 6px; border-radius: 6px;
     }
     .memo-time { font-size: 11px; color: var(--sub); }
     .memo-body {
@@ -407,8 +412,11 @@
     <input type="hidden" id="editMemoId" />
     <textarea class="chat-textarea" id="memoInputText" placeholder="가족들에게 남길 메모나 하고 싶은 말을 적어주세요! (예: 오늘 하윤이 데리러 제가 갈게요 😊)"></textarea>
     <div class="composer-actions">
-      <button type="button" class="btn-memo-cancel" id="cancelMemoEditBtn" style="display:none;">수정 취소</button>
-      <button type="button" class="btn-memo-send" id="saveMemoBtn">남기기 💌</button>
+      <span class="lock-info-txt">🔒 작성한 폰에서만 수정·삭제 가능</span>
+      <div class="composer-btn-group">
+        <button type="button" class="btn-memo-cancel" id="cancelMemoEditBtn" style="display:none;">수정 취소</button>
+        <button type="button" class="btn-memo-send" id="saveMemoBtn">남기기 💌</button>
+      </div>
     </div>
   </div>
 
@@ -530,6 +538,7 @@
   const LOCAL_KEY = "family_schedule_backup_v2";
   const LOCAL_MEMO_KEY = "family_memos_backup_v1";
   const MY_PHONE_OWNER_KEY = "family_app_phone_owner_v1";
+  const MY_DEVICE_ID_KEY = "family_app_unique_device_id_v1";
   const LAST_SEEN_MEMO_KEY = "family_memo_last_seen_v1";
   const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -548,6 +557,28 @@
     "노영": "🐱",
     "가족": "🏡"
   };
+
+  // 각 핸드폰 브라우저마다 고유한 deviceId 발급 및 영구 보관
+  function getOrCreateDeviceId() {
+    try {
+      let id = localStorage.getItem(MY_DEVICE_ID_KEY);
+      if (!id) {
+        id = "dev_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
+        localStorage.setItem(MY_DEVICE_ID_KEY, id);
+      }
+      return id;
+    } catch (e) {
+      return "dev_fallback";
+    }
+  }
+  const MY_DEVICE_ID = getOrCreateDeviceId();
+
+  function canManageMemo(memo) {
+    if (!memo) return false;
+    // deviceId가 없는 기존 구버전 메모는 수정/삭제 허용, 새 메모는 작성한 폰(deviceId 일치)만 허용
+    if (!memo.deviceId) return true;
+    return memo.deviceId === MY_DEVICE_ID;
+  }
 
   let schedules = [];
   let memos = [];
@@ -589,10 +620,11 @@
 
   function getUnreadMemos() {
     const lastSeen = getLastSeenTime();
-    const myAuthor = memoAuthorSelect.value;
     return memos.filter(m => {
       const ts = Number(m.createdAt || 0);
-      return ts > lastSeen && m.author !== myAuthor;
+      // 내 폰에서 직접 쓴 글은 새 알림에서 제외
+      if (m.deviceId && m.deviceId === MY_DEVICE_ID) return false;
+      return ts > lastSeen;
     });
   }
 
@@ -602,8 +634,8 @@
       if (!AudioCtx) return;
       const ctx = new AudioCtx();
       const notes = [
-        { freq: 659.25, start: 0, dur: 0.16 },     // E5
-        { freq: 880.00, start: 0.16, dur: 0.28 }   // A5
+        { freq: 659.25, start: 0, dur: 0.16 },
+        { freq: 880.00, start: 0.16, dur: 0.28 }
       ];
       notes.forEach(n => {
         const osc = ctx.createOscillator();
@@ -667,7 +699,7 @@
     if (/Android/i.test(ua)) return "Galaxy/Android";
     return "PC/웹";
   }
-  document.getElementById("deviceLabelTag").textContent = `${detectDeviceType()} 자동 표시`;
+  document.getElementById("deviceLabelTag").textContent = `${detectDeviceType()} 고유 기기 인증됨`;
 
   function loadLocal() {
     try {
@@ -963,18 +995,23 @@
       const timeStr = formatDateTimeLabel(m.updatedAt || m.createdAt);
       const editedTag = m.updatedAt ? " (수정됨)" : "";
       const phoneLabel = `${m.author} 폰${m.device ? ` · ${m.device}` : ""}`;
+      const isMine = canManageMemo(m);
+
       return `
         <div class="memo-card" style="border-left-color:${color}">
           <div class="memo-header">
             <div class="memo-author-info">
               <span class="member-badge" style="background:${color}">${emoji} ${escapeHtml(m.author)}</span>
               <span class="memo-phone-tag">📱 ${escapeHtml(phoneLabel)}</span>
+              ${isMine && m.deviceId ? `<span class="memo-mine-tag">내 폰</span>` : ""}
               <span class="memo-time">${timeStr}${editedTag}</span>
             </div>
-            <div class="card-actions">
-              <button class="icon-btn" onclick="startEditMemo('${m.id}')">✏️</button>
-              <button class="icon-btn" onclick="deleteMemo('${m.id}')">🗑️</button>
-            </div>
+            ${isMine ? `
+              <div class="card-actions">
+                <button class="icon-btn" onclick="startEditMemo('${m.id}')">✏️</button>
+                <button class="icon-btn" onclick="deleteMemo('${m.id}')">🗑️</button>
+              </div>
+            ` : ""}
           </div>
           <div class="memo-body">${escapeHtml(m.text)}</div>
         </div>
@@ -999,7 +1036,13 @@
     try { localStorage.setItem(LAST_SEEN_MEMO_KEY, String(nowTs)); } catch (e) {}
 
     if (editId) {
-      const updateData = { author, device, text, updatedAt: nowTs };
+      const target = memos.find(m => String(m.id) === String(editId));
+      if (!target || !canManageMemo(target)) {
+        alert("작성한 핸드폰에서만 수정할 수 있습니다.");
+        resetMemoComposer();
+        return;
+      }
+      const updateData = { author, device, deviceId: MY_DEVICE_ID, text, updatedAt: nowTs };
       if (memoDbRef) {
         memoDbRef.child(editId).update(updateData);
       } else {
@@ -1011,7 +1054,7 @@
       return;
     }
 
-    const newRecord = { author, device, text, createdAt: nowTs };
+    const newRecord = { author, device, deviceId: MY_DEVICE_ID, text, createdAt: nowTs };
     if (memoDbRef) {
       memoDbRef.push(newRecord);
     } else {
@@ -1032,6 +1075,10 @@
   window.startEditMemo = (id) => {
     const target = memos.find(m => String(m.id) === String(id));
     if (!target) return;
+    if (!canManageMemo(target)) {
+      alert("이 글을 작성한 핸드폰에서만 수정할 수 있습니다.");
+      return;
+    }
     document.getElementById("editMemoId").value = target.id;
     document.getElementById("memoInputText").value = target.text;
     memoAuthorSelect.value = target.author || memoAuthorSelect.value;
@@ -1043,7 +1090,13 @@
   document.getElementById("cancelMemoEditBtn").onclick = resetMemoComposer;
 
   window.deleteMemo = (id) => {
-    if (!confirm("이 메모를 삭제할까요? (모든 가족 기기에서 함께 삭제됩니다)")) return;
+    const target = memos.find(m => String(m.id) === String(id));
+    if (!target) return;
+    if (!canManageMemo(target)) {
+      alert("이 글을 작성한 핸드폰에서만 삭제할 수 있습니다.");
+      return;
+    }
+    if (!confirm("내가 작성한 이 메모를 삭제할까요? (모든 가족 기기에서 함께 삭제됩니다)")) return;
     if (memoDbRef) {
       memoDbRef.child(id).remove();
     } else {
