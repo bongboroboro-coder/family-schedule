@@ -23,7 +23,7 @@
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
-      margin: 0; padding: 0 0 90px 0;
+      margin: 0; padding: 0 0 96px 0;
       background-color: var(--bg);
       color: var(--text);
       font-family: 'Noto Sans KR', sans-serif;
@@ -161,7 +161,7 @@
     .card-time { font-size: 13px; color: var(--sub); }
     .card-actions { display: flex; gap: 6px; }
     .icon-btn {
-      border: none; background: #F8F1F3; width: 32px; height: 32px;
+      border: none; background: #F8F1F3; width: 34px; height: 34px;
       border-radius: 10px; font-size: 14px; cursor: pointer;
     }
     .fab {
@@ -171,15 +171,17 @@
       font-size: 28px; box-shadow: 0 6px 18px rgba(255, 139, 167, 0.45);
       cursor: pointer; z-index: 30;
     }
+
+    /* 모달 */
     .modal-backdrop {
-      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4);
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45);
       z-index: 50; justify-content: center; align-items: flex-end;
     }
     .modal-backdrop.open { display: flex; }
     .modal {
-      background: white; width: 100%; max-width: 480px;
+      background: white; width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto;
       border-top-left-radius: 26px; border-top-right-radius: 26px;
-      padding: 22px 20px 30px;
+      padding: 20px 20px 32px;
     }
     .modal h2 { margin: 0 0 14px; font-family: 'Jua', sans-serif; font-size: 20px; color: var(--primary); }
     .form-group { margin-bottom: 12px; }
@@ -189,8 +191,29 @@
       border-radius: 12px; font-size: 15px; font-family: inherit;
     }
     .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .check-row { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; margin-top: 6px; }
+    .check-row { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; margin-top: 8px; }
     .check-row input { width: 18px; height: 18px; accent-color: var(--primary); }
+
+    /* 복수 요일 선택 & 날짜 범위 박스 */
+    .repeat-box {
+      margin-top: 10px;
+      padding: 12px;
+      background: #FFF7F9;
+      border: 1.5px solid #FADAE2;
+      border-radius: 14px;
+    }
+    .multi-day-picker {
+      display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 6px;
+    }
+    .pick-day-btn {
+      border: 1.5px solid #F0DCE1; background: white; color: var(--sub);
+      border-radius: 10px; padding: 8px 0; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .pick-day-btn.selected {
+      background: var(--primary); border-color: var(--primary); color: white;
+    }
+    .helper-txt { font-size: 11px; color: var(--sub); margin-top: 6px; line-height: 1.4; }
+
     .modal-btns { display: flex; gap: 10px; margin-top: 18px; }
     .btn-cancel, .btn-save {
       flex: 1; padding: 12px; border-radius: 14px; border: none; font-size: 15px; font-weight: 700; cursor: pointer;
@@ -254,6 +277,7 @@
 
 <button class="fab" id="openAddBtn">+</button>
 
+<!-- 등록/수정 모달 -->
 <div class="modal-backdrop" id="modalBackdrop">
   <div class="modal">
     <h2 id="modalTitle">✨ 새 일정 등록</h2>
@@ -279,32 +303,67 @@
         </select>
       </div>
     </div>
+
     <div class="form-group">
       <label>일정 제목</label>
-      <input type="text" id="inputTitle" placeholder="예: 영어학원, 가족 캠핑" />
+      <input type="text" id="inputTitle" placeholder="예: 영어학원, 수영, 가족 캠핑" />
     </div>
-    <div class="form-group">
-      <label>날짜</label>
+
+    <div class="form-group" id="singleDateGroup">
+      <label>날짜 (단일 등록 시)</label>
       <input type="date" id="inputDate" />
     </div>
+
     <div class="row-2">
       <div class="form-group">
         <label>시작 시간</label>
-        <input type="time" id="inputStart" value="14:00" />
+        <input type="time" id="inputStart" value="13:00" />
       </div>
       <div class="form-group">
         <label>끝나는 시간</label>
-        <input type="time" id="inputEnd" value="15:30" />
+        <input type="time" id="inputEnd" value="14:00" />
       </div>
     </div>
+
     <div class="check-row">
       <input type="checkbox" id="inputRepeatWeekly" />
-      <label for="inputRepeatWeekly">매주 이 요일에 반복 (학원 시간표용)</label>
+      <label for="inputRepeatWeekly">매주 여러 요일 / 기간 지정 반복 등록</label>
     </div>
+
+    <div class="repeat-box" id="repeatOptionsBox" style="display:none;">
+      <div class="form-group" style="margin-bottom:8px;">
+        <label>반복할 요일 선택 (복수 선택 가능, 예: 월·수·금)</label>
+        <div class="multi-day-picker" id="multiDayPicker">
+          <button type="button" class="pick-day-btn" data-day="0">일</button>
+          <button type="button" class="pick-day-btn" data-day="1">월</button>
+          <button type="button" class="pick-day-btn" data-day="2">화</button>
+          <button type="button" class="pick-day-btn" data-day="3">수</button>
+          <button type="button" class="pick-day-btn" data-day="4">목</button>
+          <button type="button" class="pick-day-btn" data-day="5">금</button>
+          <button type="button" class="pick-day-btn" data-day="6">토</button>
+        </div>
+      </div>
+      <div class="row-2">
+        <div class="form-group" style="margin-bottom:0;">
+          <label>시작일</label>
+          <input type="date" id="inputRangeStart" />
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label>종료일</label>
+          <input type="date" id="inputRangeEnd" />
+        </div>
+      </div>
+      <div class="helper-txt">
+        • 선택한 기간 동안 고른 요일마다 각각 개별 일정으로 생성됩니다.<br>
+        • 생성된 뒤에는 각 요일·날짜별로 따로 수정하거나 삭제할 수 있습니다.
+      </div>
+    </div>
+
     <div class="check-row">
       <input type="checkbox" id="inputAlarm5" checked />
       <label for="inputAlarm5">끝나기 5분 전 알람 울리기 ⏰</label>
     </div>
+
     <div class="modal-btns">
       <button class="btn-cancel" id="closeModalBtn">취소</button>
       <button class="btn-save" id="saveBtn">저장하기</button>
@@ -314,7 +373,7 @@
 
 <script>
   const FIREBASE_DB_URL = "https://family-68977-default-rtdb.firebaseio.com";
-  const LOCAL_KEY = "family_schedule_backup_v1";
+  const LOCAL_KEY = "family_schedule_backup_v2";
   const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
   const MEMBER_COLORS = {
@@ -331,6 +390,7 @@
   let currentDate = new Date();
   let notifiedKeys = new Set();
   let dbRef = null;
+  let pickedRepeatDays = new Set();
 
   function loadLocal() {
     try {
@@ -358,7 +418,7 @@
         saveLocal();
         document.getElementById("syncStatus").textContent = "🟢 실시간 동기화 중";
         render();
-      }, (err) => {
+      }, () => {
         document.getElementById("syncStatus").textContent = "🟡 기기 저장 모드";
       });
     } else {
@@ -375,24 +435,26 @@
     return `${y}-${m}-${d}`;
   }
 
+  function parseDateStr(str) {
+    const [y, m, d] = str.split("-").map(Number);
+    return new Date(y, m - 1, d);
+  }
+
   function getSundayOfWeek(dateObj) {
     const d = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate());
     d.setDate(d.getDate() - d.getDay());
     return d;
   }
 
+  // 이제 각 일정이 실제 날짜(date: "YYYY-MM-DD")를 정확히 가지므로 해당 날짜만 매칭
   function getSchedulesForDate(dateObj) {
     const targetStr = formatDateStr(dateObj);
-    const targetDayOfWeek = dateObj.getDay();
-
-    return schedules.filter(item => {
-      if (selectedMember !== "전체" && item.member !== selectedMember) return false;
-      if (item.repeatWeekly) {
-        const baseDate = new Date((item.date || targetStr) + "T00:00:00");
-        return dateObj >= baseDate && dateObj.getDay() === targetDayOfWeek;
-      }
-      return item.date === targetStr;
-    }).sort((a, b) => (a.start || "").localeCompare(b.start || ""));
+    return schedules
+      .filter(item => {
+        if (selectedMember !== "전체" && item.member !== selectedMember) return false;
+        return item.date === targetStr;
+      })
+      .sort((a, b) => (a.start || "").localeCompare(b.start || ""));
   }
 
   function render() {
@@ -513,7 +575,7 @@
     const items = getSchedulesForDate(currentDate);
     const wName = WEEKDAYS[currentDate.getDay()];
     document.getElementById("listTitle").textContent =
-      `${currentDate.getMonth() + 1}월 ${currentDate.getDate()}일 (${wName}) 일정 (${items.length}건)`;
+      `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2,"0")}-${String(currentDate.getDate()).padStart(2,"0")} (${wName}) 일정 (${items.length}건)`;
 
     if (items.length === 0) {
       list.innerHTML = `<div class="empty-msg">등록된 일정이 없어요 🌸<br>오른쪽 아래 + 버튼을 눌러 추가해 보세요!</div>`;
@@ -522,12 +584,14 @@
 
     list.innerHTML = items.map(item => {
       const color = MEMBER_COLORS[item.member] || "#FF8BA7";
+      const dObj = parseDateStr(item.date);
+      const dayTag = `${WEEKDAYS[dObj.getDay()]}요일`;
       return `
         <div class="card" style="border-left-color:${color}">
           <div class="card-info">
             <div class="badge-row">
               <span class="member-badge" style="background:${color}">${item.member}</span>
-              <span class="type-badge">${item.type}${item.repeatWeekly ? " · 매주" : ""}</span>
+              <span class="type-badge">${item.type} · ${dayTag}</span>
               ${item.alarm5 ? `<span class="alarm-badge">⏰ 5분 전 알림</span>` : ""}
             </div>
             <div class="card-title">${escapeHtml(item.title)}</div>
@@ -544,6 +608,41 @@
 
   function escapeHtml(str) {
     return String(str).replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+  }
+
+  // 반복 옵션 토글
+  const repeatCheckbox = document.getElementById("inputRepeatWeekly");
+  const repeatBox = document.getElementById("repeatOptionsBox");
+  const singleDateGroup = document.getElementById("singleDateGroup");
+
+  function syncRepeatUI() {
+    const isRepeat = repeatCheckbox.checked;
+    repeatBox.style.display = isRepeat ? "block" : "none";
+    singleDateGroup.style.display = isRepeat ? "none" : "block";
+  }
+
+  repeatCheckbox.onchange = syncRepeatUI;
+
+  // 복수 요일 버튼 이벤트
+  document.querySelectorAll(".pick-day-btn").forEach(btn => {
+    btn.onclick = () => {
+      const dayNum = Number(btn.dataset.day);
+      if (pickedRepeatDays.has(dayNum)) {
+        pickedRepeatDays.delete(dayNum);
+        btn.classList.remove("selected");
+      } else {
+        pickedRepeatDays.add(dayNum);
+        btn.classList.add("selected");
+      }
+    };
+  });
+
+  function setPickedDays(daySet) {
+    pickedRepeatDays = new Set(daySet);
+    document.querySelectorAll(".pick-day-btn").forEach(btn => {
+      const d = Number(btn.dataset.day);
+      btn.classList.toggle("selected", pickedRepeatDays.has(d));
+    });
   }
 
   document.querySelectorAll(".tab-btn").forEach(btn => {
@@ -590,24 +689,36 @@
   };
 
   const modal = document.getElementById("modalBackdrop");
+
   document.getElementById("openAddBtn").onclick = () => {
+    const baseStr = formatDateStr(currentDate);
+    const endDefault = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0);
+
     document.getElementById("modalTitle").textContent = "✨ 새 일정 등록";
     document.getElementById("editId").value = "";
     document.getElementById("inputMember").value = selectedMember === "전체" ? "하윤" : selectedMember;
     document.getElementById("inputType").value = "학원";
     document.getElementById("inputTitle").value = "";
-    document.getElementById("inputDate").value = formatDateStr(currentDate);
-    document.getElementById("inputStart").value = "14:00";
-    document.getElementById("inputEnd").value = "15:30";
-    document.getElementById("inputRepeatWeekly").checked = false;
+    document.getElementById("inputDate").value = baseStr;
+    document.getElementById("inputStart").value = "13:00";
+    document.getElementById("inputEnd").value = "14:00";
+    document.getElementById("inputRangeStart").value = baseStr;
+    document.getElementById("inputRangeEnd").value = formatDateStr(endDefault);
     document.getElementById("inputAlarm5").checked = true;
+
+    repeatCheckbox.disabled = false;
+    repeatCheckbox.checked = false;
+    setPickedDays([currentDate.getDay()]);
+    syncRepeatUI();
+
     modal.classList.add("open");
   };
 
+  // 개별 수정 (해당 날짜 카드 1개만 수정)
   window.openEditModal = (id) => {
     const item = schedules.find(s => String(s.id) === String(id));
     if (!item) return;
-    document.getElementById("modalTitle").textContent = "✏️ 일정 수정";
+    document.getElementById("modalTitle").textContent = "✏️ 이 날짜 일정만 수정";
     document.getElementById("editId").value = item.id;
     document.getElementById("inputMember").value = item.member;
     document.getElementById("inputType").value = item.type;
@@ -615,47 +726,103 @@
     document.getElementById("inputDate").value = item.date;
     document.getElementById("inputStart").value = item.start;
     document.getElementById("inputEnd").value = item.end;
-    document.getElementById("inputRepeatWeekly").checked = !!item.repeatWeekly;
     document.getElementById("inputAlarm5").checked = !!item.alarm5;
+
+    repeatCheckbox.checked = false;
+    repeatCheckbox.disabled = true;
+    syncRepeatUI();
+
     modal.classList.add("open");
   };
 
   document.getElementById("closeModalBtn").onclick = () => modal.classList.remove("open");
 
+  function pushScheduleRecord(record) {
+    if (dbRef) {
+      dbRef.push(record);
+    } else {
+      schedules.push({ id: String(Date.now()) + "_" + Math.random().toString(36).slice(2, 6), ...record });
+      saveLocal();
+      render();
+    }
+  }
+
+  function updateScheduleRecord(id, record) {
+    if (dbRef) {
+      dbRef.child(id).update(record);
+    } else {
+      schedules = schedules.map(s => String(s.id) === String(id) ? { id, ...record } : s);
+      saveLocal();
+      render();
+    }
+  }
+
   document.getElementById("saveBtn").onclick = () => {
     const title = document.getElementById("inputTitle").value.trim();
     if (!title) { alert("일정 제목을 입력해 주세요."); return; }
 
-    const data = {
-      member: document.getElementById("inputMember").value,
-      type: document.getElementById("inputType").value,
-      title,
-      date: document.getElementById("inputDate").value,
-      start: document.getElementById("inputStart").value,
-      end: document.getElementById("inputEnd").value,
-      repeatWeekly: document.getElementById("inputRepeatWeekly").checked,
-      alarm5: document.getElementById("inputAlarm5").checked
-    };
-
+    const member = document.getElementById("inputMember").value;
+    const type = document.getElementById("inputType").value;
+    const start = document.getElementById("inputStart").value;
+    const end = document.getElementById("inputEnd").value;
+    const alarm5 = document.getElementById("inputAlarm5").checked;
     const editId = document.getElementById("editId").value;
 
-    if (dbRef) {
-      if (editId) dbRef.child(editId).update(data);
-      else dbRef.push(data);
-    } else {
-      if (editId) {
-        schedules = schedules.map(s => String(s.id) === String(editId) ? { id: editId, ...data } : s);
-      } else {
-        schedules.push({ id: String(Date.now()), ...data });
-      }
-      saveLocal();
-      render();
+    // 개별 일정 수정 모드
+    if (editId) {
+      const singleDate = document.getElementById("inputDate").value;
+      updateScheduleRecord(editId, { member, type, title, date: singleDate, start, end, alarm5 });
+      modal.classList.remove("open");
+      return;
     }
+
+    // 반복/복수요일/기간 지정 등록 모드
+    if (repeatCheckbox.checked) {
+      if (pickedRepeatDays.size === 0) {
+        alert("반복할 요일(일~토)을 1개 이상 선택해 주세요.");
+        return;
+      }
+      const rangeStartStr = document.getElementById("inputRangeStart").value;
+      const rangeEndStr = document.getElementById("inputRangeEnd").value;
+      if (!rangeStartStr || !rangeEndStr) {
+        alert("시작일과 종료일을 모두 입력해 주세요.");
+        return;
+      }
+
+      const startD = parseDateStr(rangeStartStr);
+      const endD = parseDateStr(rangeEndStr);
+      if (startD > endD) {
+        alert("종료일이 시작일보다 빠를 수 없습니다.");
+        return;
+      }
+
+      const createdDates = [];
+      for (let d = new Date(startD); d <= endD; d.setDate(d.getDate() + 1)) {
+        if (pickedRepeatDays.has(d.getDay())) {
+          const dCopy = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+          const dStr = formatDateStr(dCopy);
+          pushScheduleRecord({ member, type, title, date: dStr, start, end, alarm5 });
+          createdDates.push(dStr);
+        }
+      }
+
+      if (createdDates.length === 0) {
+        alert("선택한 기간 안에 해당 요일이 없습니다.");
+        return;
+      }
+      alert(`총 ${createdDates.length}개의 일정이 각각 등록되었습니다!`);
+    } else {
+      // 단일 날짜 등록
+      const singleDate = document.getElementById("inputDate").value;
+      pushScheduleRecord({ member, type, title, date: singleDate, start, end, alarm5 });
+    }
+
     modal.classList.remove("open");
   };
 
+  // 해당 카드(날짜 일정 1건)만 삭제
   window.deleteSchedule = (id) => {
-    if (!confirm("이 일정을 삭제할까요?")) return;
+    if (!confirm("이 날짜의 일정만 삭제할까요? (다른 요일·날짜 일정은 유지됩니다)")) return;
     if (dbRef) {
       dbRef.child(id).remove();
     } else {
