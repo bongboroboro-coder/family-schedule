@@ -49,16 +49,58 @@
       padding: 4px 10px; border-radius: 20px; font-weight: 700;
     }
     .tabs {
-      display: flex; gap: 6px; overflow-x: auto; padding: 12px 16px 4px;
-      scrollbar-width: none;
+      display: flex; gap: 6px; overflow-x: auto; padding: 12px 16px 6px;
+      scrollbar-width: none; align-items: center;
     }
     .tabs::-webkit-scrollbar { display: none; }
     .tab-btn {
+      position: relative;
       border: none; background: white; color: var(--sub);
       padding: 8px 14px; border-radius: 20px; font-size: 14px; font-weight: 700;
       white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,0.05); cursor: pointer;
+      display: inline-flex; align-items: center; gap: 5px;
     }
     .tab-btn.active { background: var(--primary); color: white; }
+    .unread-badge {
+      background: #FF3B30;
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 800;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+      box-shadow: 0 2px 6px rgba(255, 59, 48, 0.35);
+    }
+
+    /* 앱 실행 시 새 메모 알림 배너 */
+    .new-memo-banner {
+      display: none;
+      margin: 8px 16px 2px;
+      background: #FFF0F3;
+      border: 1.5px solid #FF8BA7;
+      border-radius: 16px;
+      padding: 12px 14px;
+      box-shadow: var(--shadow);
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+    }
+    .new-memo-banner.show { display: flex; }
+    .banner-text-wrap { flex: 1; }
+    .banner-title { font-size: 13px; font-weight: 800; color: #C92A54; margin-bottom: 2px; }
+    .banner-sub { font-size: 12px; color: var(--text); }
+    .banner-btn {
+      border: none; background: var(--primary); color: white;
+      font-size: 12px; font-weight: 700; padding: 6px 11px; border-radius: 10px;
+      white-space: nowrap; cursor: pointer;
+    }
+
     .view-switch {
       display: flex; justify-content: center; gap: 8px; margin: 10px 16px;
       background: #F4E8EB; padding: 4px; border-radius: 14px;
@@ -297,7 +339,19 @@
   <button class="tab-btn" data-member="진일">🐻 진일</button>
   <button class="tab-btn" data-member="노영">🐱 노영</button>
   <button class="tab-btn" data-member="가족">🏡 가족</button>
-  <button class="tab-btn" data-member="대화창">💬 대화창</button>
+  <button class="tab-btn" data-member="대화창" id="chatTabBtn">
+    <span>💬 대화창</span>
+    <span class="unread-badge" id="chatUnreadBadge" style="display:none;">0</span>
+  </button>
+</div>
+
+<!-- 앱 열었을 때 새 메모 알림 배너 -->
+<div class="new-memo-banner" id="newMemoBanner" onclick="openChatFromBanner()">
+  <div class="banner-text-wrap">
+    <div class="banner-title" id="bannerTitle">🔔 새 가족 메모가 도착했어요!</div>
+    <div class="banner-sub" id="bannerSub">대화창을 눌러 확인해 보세요.</div>
+  </div>
+  <button type="button" class="banner-btn">확인하기</button>
 </div>
 
 <!-- 스케줄 메인 영역 -->
@@ -348,7 +402,7 @@
           <option value="채윤">🐰 채윤</option>
         </select>
       </div>
-      <span class="device-hint" id="deviceLabelTag">폰 자동 기억됨</span>
+      <span class="device-hint" id="deviceLabelTag">폰 자동 표시</span>
     </div>
     <input type="hidden" id="editMemoId" />
     <textarea class="chat-textarea" id="memoInputText" placeholder="가족들에게 남길 메모나 하고 싶은 말을 적어주세요! (예: 오늘 하윤이 데리러 제가 갈게요 😊)"></textarea>
@@ -476,6 +530,7 @@
   const LOCAL_KEY = "family_schedule_backup_v2";
   const LOCAL_MEMO_KEY = "family_memos_backup_v1";
   const MY_PHONE_OWNER_KEY = "family_app_phone_owner_v1";
+  const LAST_SEEN_MEMO_KEY = "family_memo_last_seen_v1";
   const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
   const MEMBER_COLORS = {
@@ -503,20 +558,106 @@
   let dbRef = null;
   let memoDbRef = null;
   let pickedRepeatDays = new Set();
+  let startupAlertShown = false;
 
-  // 내 핸드폰 작성자 기억 불러오기
   const memoAuthorSelect = document.getElementById("memoAuthorSelect");
   try {
     const savedOwner = localStorage.getItem(MY_PHONE_OWNER_KEY);
-    if (savedOwner) {
-      memoAuthorSelect.value = savedOwner;
-    }
+    if (savedOwner) memoAuthorSelect.value = savedOwner;
   } catch (e) {}
 
   memoAuthorSelect.onchange = () => {
+    try { localStorage.setItem(MY_PHONE_OWNER_KEY, memoAuthorSelect.value); } catch (e) {}
+  };
+
+  function getLastSeenTime() {
     try {
-      localStorage.setItem(MY_PHONE_OWNER_KEY, memoAuthorSelect.value);
+      const val = Number(localStorage.getItem(LAST_SEEN_MEMO_KEY) || "0");
+      return Number.isFinite(val) ? val : 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  function markMemosAsRead() {
+    try {
+      const latestTs = memos.reduce((max, m) => Math.max(max, Number(m.createdAt || 0), Number(m.updatedAt || 0)), Date.now());
+      localStorage.setItem(LAST_SEEN_MEMO_KEY, String(latestTs));
     } catch (e) {}
+    updateUnreadBadgeUI();
+  }
+
+  function getUnreadMemos() {
+    const lastSeen = getLastSeenTime();
+    const myAuthor = memoAuthorSelect.value;
+    return memos.filter(m => {
+      const ts = Number(m.createdAt || 0);
+      return ts > lastSeen && m.author !== myAuthor;
+    });
+  }
+
+  function playDingDongSound() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const notes = [
+        { freq: 659.25, start: 0, dur: 0.16 },     // E5
+        { freq: 880.00, start: 0.16, dur: 0.28 }   // A5
+      ];
+      notes.forEach(n => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(n.freq, ctx.currentTime + n.start);
+        gain.gain.setValueAtTime(0.001, ctx.currentTime + n.start);
+        gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + n.start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + n.start + n.dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + n.start);
+        osc.stop(ctx.currentTime + n.start + n.dur + 0.02);
+      });
+    } catch (e) {}
+  }
+
+  function updateUnreadBadgeUI() {
+    const badge = document.getElementById("chatUnreadBadge");
+    const banner = document.getElementById("newMemoBanner");
+    const unread = selectedMember === "대화창" ? [] : getUnreadMemos();
+
+    if (unread.length > 0) {
+      badge.textContent = unread.length > 99 ? "99+" : String(unread.length);
+      badge.style.display = "inline-flex";
+
+      const latest = unread[0];
+      document.getElementById("bannerTitle").textContent =
+        unread.length === 1
+          ? `🔔 ${latest.author}님의 새 메모가 도착했어요!`
+          : `🔔 새 가족 메모 ${unread.length}개가 도착했어요!`;
+      document.getElementById("bannerSub").textContent =
+        `${latest.author}: ${latest.text}`;
+      banner.classList.add("show");
+
+      if (!startupAlertShown) {
+        startupAlertShown = true;
+        playDingDongSound();
+        if ("Notification" in window && Notification.permission === "granted") {
+          try {
+            new Notification("우리집 새 대화창 메모", {
+              body: unread.length === 1 ? `${latest.author}: ${latest.text}` : `새 메모 ${unread.length}개가 있습니다.`
+            });
+          } catch (e) {}
+        }
+      }
+    } else {
+      badge.style.display = "none";
+      banner.classList.remove("show");
+    }
+  }
+
+  window.openChatFromBanner = () => {
+    selectTab("대화창");
   };
 
   function detectDeviceType() {
@@ -550,6 +691,7 @@
   }
 
   loadLocal();
+  updateUnreadBadgeUI();
 
   try {
     if (typeof firebase !== "undefined") {
@@ -572,7 +714,13 @@
         memos = val ? Object.keys(val).map(key => ({ id: key, ...val[key] })) : [];
         memos.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
         saveLocalMemos();
-        if (selectedMember === "대화창") renderMemos();
+
+        if (selectedMember === "대화창") {
+          markMemosAsRead();
+          renderMemos();
+        } else {
+          updateUnreadBadgeUI();
+        }
       });
     } else {
       document.getElementById("syncStatus").textContent = "🟡 기기 저장 모드";
@@ -645,6 +793,7 @@
       schedMain.style.display = "none";
       chatArea.style.display = "block";
       fabBtn.style.display = "none";
+      markMemosAsRead();
       renderMemos();
       return;
     }
@@ -652,6 +801,7 @@
     schedMain.style.display = "block";
     chatArea.style.display = "none";
     fabBtn.style.display = "block";
+    updateUnreadBadgeUI();
 
     const weekSec = document.getElementById("weekSection");
     const calSec = document.getElementById("calendarSection");
@@ -798,7 +948,6 @@
     }).join("");
   }
 
-  // 💬 대화창(가족 메모) 렌더링
   function renderMemos() {
     const listEl = document.getElementById("memoList");
     document.getElementById("memoCountTitle").textContent = `가족 메모 목록 (${memos.length}건)`;
@@ -844,17 +993,13 @@
     const device = detectDeviceType();
     const editId = document.getElementById("editMemoId").value;
 
-    try {
-      localStorage.setItem(MY_PHONE_OWNER_KEY, author);
-    } catch (e) {}
+    try { localStorage.setItem(MY_PHONE_OWNER_KEY, author); } catch (e) {}
+
+    const nowTs = Date.now();
+    try { localStorage.setItem(LAST_SEEN_MEMO_KEY, String(nowTs)); } catch (e) {}
 
     if (editId) {
-      const updateData = {
-        author,
-        device,
-        text,
-        updatedAt: Date.now()
-      };
+      const updateData = { author, device, text, updatedAt: nowTs };
       if (memoDbRef) {
         memoDbRef.child(editId).update(updateData);
       } else {
@@ -866,17 +1011,11 @@
       return;
     }
 
-    const newRecord = {
-      author,
-      device,
-      text,
-      createdAt: Date.now()
-    };
-
+    const newRecord = { author, device, text, createdAt: nowTs };
     if (memoDbRef) {
       memoDbRef.push(newRecord);
     } else {
-      memos.unshift({ id: String(Date.now()), ...newRecord });
+      memos.unshift({ id: String(nowTs), ...newRecord });
       saveLocalMemos();
       renderMemos();
     }
@@ -971,13 +1110,19 @@
     });
   }
 
+  function selectTab(memberName) {
+    document.querySelectorAll(".tab-btn").forEach(b => {
+      b.classList.toggle("active", b.dataset.member === memberName);
+    });
+    selectedMember = memberName;
+    if (memberName === "대화창") {
+      markMemosAsRead();
+    }
+    render();
+  }
+
   document.querySelectorAll(".tab-btn").forEach(btn => {
-    btn.onclick = () => {
-      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      selectedMember = btn.dataset.member;
-      render();
-    };
+    btn.onclick = () => selectTab(btn.dataset.member);
   });
 
   document.getElementById("btnDayView").onclick = () => {
@@ -1219,6 +1364,7 @@
       if (nowTimeStr === targetAlarm && !notifiedKeys.has(key)) {
         notifiedKeys.add(key);
         const msg = `⏰ [${item.member}] ${item.title} 알림 시간(${targetAlarm})입니다!`;
+        playDingDongSound();
         if ("Notification" in window && Notification.permission === "granted") {
           new Notification("우리집 스케줄 알림", { body: msg });
         } else {
