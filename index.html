@@ -168,6 +168,72 @@
       font-size: 28px; box-shadow: 0 6px 18px rgba(255, 139, 167, 0.45);
       cursor: pointer; z-index: 30;
     }
+
+    /* 대화창(가족 메모장) 스타일 */
+    .chat-section { padding: 8px 16px 20px; }
+    .chat-composer {
+      background: white;
+      border-radius: 20px;
+      padding: 14px;
+      box-shadow: var(--shadow);
+      margin-bottom: 14px;
+      border: 1.5px solid var(--border);
+    }
+    .composer-top {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 8px; gap: 8px;
+    }
+    .author-select-wrap {
+      display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--sub);
+    }
+    .author-select-wrap select {
+      border: 1.5px solid var(--border); background: #FFF7F9; color: var(--text);
+      padding: 5px 10px; border-radius: 12px; font-size: 13px; font-weight: 700; font-family: inherit;
+    }
+    .device-hint {
+      font-size: 11px; color: var(--sub); background: #F7F1F3; padding: 3px 8px; border-radius: 8px;
+    }
+    .chat-textarea {
+      width: 100%; border: 1.5px solid var(--border); border-radius: 14px;
+      padding: 10px 12px; font-size: 14px; font-family: inherit; resize: none;
+      min-height: 68px; outline: none;
+    }
+    .chat-textarea:focus { border-color: var(--primary); }
+    .composer-actions {
+      display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px;
+    }
+    .btn-memo-send {
+      background: var(--primary); color: white; border: none;
+      padding: 8px 18px; border-radius: 12px; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .btn-memo-cancel {
+      background: #F2E9EC; color: var(--sub); border: none;
+      padding: 8px 14px; border-radius: 12px; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .memo-list { display: flex; flex-direction: column; gap: 10px; }
+    .memo-card {
+      background: white; border-radius: 18px; padding: 14px 16px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.04);
+      border-left: 5px solid var(--primary);
+    }
+    .memo-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 6px; gap: 6px;
+    }
+    .memo-author-info {
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    }
+    .memo-phone-tag {
+      font-size: 11px; font-weight: 700; color: #5C4D50;
+      background: #F5EFF1; padding: 2px 8px; border-radius: 8px;
+    }
+    .memo-time { font-size: 11px; color: var(--sub); }
+    .memo-body {
+      font-size: 15px; line-height: 1.5; color: var(--text);
+      white-space: pre-wrap; word-break: break-word;
+    }
+
+    /* 모달 */
     .modal-backdrop {
       display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45);
       z-index: 50; justify-content: center; align-items: flex-end;
@@ -231,42 +297,76 @@
   <button class="tab-btn" data-member="진일">🐻 진일</button>
   <button class="tab-btn" data-member="노영">🐱 노영</button>
   <button class="tab-btn" data-member="가족">🏡 가족</button>
+  <button class="tab-btn" data-member="대화창">💬 대화창</button>
 </div>
 
-<div class="view-switch">
-  <button class="view-btn active" id="btnDayView">요일/날짜별 보기</button>
-  <button class="view-btn" id="btnMonthView">월간 달력 보기</button>
+<!-- 스케줄 메인 영역 -->
+<div id="scheduleMainArea">
+  <div class="view-switch">
+    <button class="view-btn active" id="btnDayView">요일/날짜별 보기</button>
+    <button class="view-btn" id="btnMonthView">월간 달력 보기</button>
+  </div>
+
+  <div class="week-box" id="weekSection">
+    <div class="week-top">
+      <span class="week-title" id="weekRangeLabel"></span>
+      <div class="week-controls">
+        <button class="today-chip" id="goTodayBtn">오늘</button>
+        <button class="nav-arrow" id="prevWeekBtn">◀</button>
+        <button class="nav-arrow" id="nextWeekBtn">▶</button>
+      </div>
+    </div>
+    <div class="weekday-row" id="weekdayRow"></div>
+  </div>
+
+  <div id="calendarSection" style="display:none;">
+    <div class="month-nav">
+      <button class="nav-arrow" id="prevMonthBtn">◀</button>
+      <span id="monthLabel"></span>
+      <button class="nav-arrow" id="nextMonthBtn">▶</button>
+    </div>
+    <div class="calendar-grid" id="calendarGrid"></div>
+  </div>
+
+  <div class="section-title">
+    <span id="listTitle">일정 목록</span>
+    <button onclick="requestAlarmPermission()" style="border:none; background:#FFE5EC; color:#D6456B; padding:4px 10px; border-radius:10px; font-size:11px; font-weight:700;">🔔 알람 허용</button>
+  </div>
+  <div class="schedule-list" id="scheduleList"></div>
 </div>
 
-<div class="week-box" id="weekSection">
-  <div class="week-top">
-    <span class="week-title" id="weekRangeLabel"></span>
-    <div class="week-controls">
-      <button class="today-chip" id="goTodayBtn">오늘</button>
-      <button class="nav-arrow" id="prevWeekBtn">◀</button>
-      <button class="nav-arrow" id="nextWeekBtn">▶</button>
+<!-- 💬 대화창 (가족 메모장 게시판) 영역 -->
+<div class="chat-section" id="chatBoardArea" style="display:none;">
+  <div class="chat-composer">
+    <div class="composer-top">
+      <div class="author-select-wrap">
+        <span>📱 내 폰 설정:</span>
+        <select id="memoAuthorSelect">
+          <option value="진일">🐻 진일</option>
+          <option value="노영">🐱 노영</option>
+          <option value="하윤">🐥 하윤</option>
+          <option value="채윤">🐰 채윤</option>
+        </select>
+      </div>
+      <span class="device-hint" id="deviceLabelTag">폰 자동 기억됨</span>
+    </div>
+    <input type="hidden" id="editMemoId" />
+    <textarea class="chat-textarea" id="memoInputText" placeholder="가족들에게 남길 메모나 하고 싶은 말을 적어주세요! (예: 오늘 하윤이 데리러 제가 갈게요 😊)"></textarea>
+    <div class="composer-actions">
+      <button type="button" class="btn-memo-cancel" id="cancelMemoEditBtn" style="display:none;">수정 취소</button>
+      <button type="button" class="btn-memo-send" id="saveMemoBtn">남기기 💌</button>
     </div>
   </div>
-  <div class="weekday-row" id="weekdayRow"></div>
-</div>
 
-<div id="calendarSection" style="display:none;">
-  <div class="month-nav">
-    <button class="nav-arrow" id="prevMonthBtn">◀</button>
-    <span id="monthLabel"></span>
-    <button class="nav-arrow" id="nextMonthBtn">▶</button>
+  <div class="section-title" style="padding: 4px 2px 8px;">
+    <span id="memoCountTitle">가족 메모 목록 (0건)</span>
   </div>
-  <div class="calendar-grid" id="calendarGrid"></div>
+  <div class="memo-list" id="memoList"></div>
 </div>
-
-<div class="section-title">
-  <span id="listTitle">일정 목록</span>
-  <button onclick="requestAlarmPermission()" style="border:none; background:#FFE5EC; color:#D6456B; padding:4px 10px; border-radius:10px; font-size:11px; font-weight:700;">🔔 알람 허용</button>
-</div>
-<div class="schedule-list" id="scheduleList"></div>
 
 <button class="fab" id="openAddBtn">+</button>
 
+<!-- 일정 등록/수정 모달 -->
 <div class="modal-backdrop" id="modalBackdrop">
   <div class="modal">
     <h2 id="modalTitle">✨ 새 일정 등록</h2>
@@ -374,6 +474,8 @@
 <script>
   const FIREBASE_DB_URL = "https://family-68977-default-rtdb.firebaseio.com";
   const LOCAL_KEY = "family_schedule_backup_v2";
+  const LOCAL_MEMO_KEY = "family_memos_backup_v1";
+  const MY_PHONE_OWNER_KEY = "family_app_phone_owner_v1";
   const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
   const MEMBER_COLORS = {
@@ -384,18 +486,54 @@
     "가족": "#A55EEA"
   };
 
+  const MEMBER_EMOJI = {
+    "하윤": "🐥",
+    "채윤": "🐰",
+    "진일": "🐻",
+    "노영": "🐱",
+    "가족": "🏡"
+  };
+
   let schedules = [];
+  let memos = [];
   let selectedMember = "전체";
   let viewMode = "day";
   let currentDate = new Date();
   let notifiedKeys = new Set();
   let dbRef = null;
+  let memoDbRef = null;
   let pickedRepeatDays = new Set();
+
+  // 내 핸드폰 작성자 기억 불러오기
+  const memoAuthorSelect = document.getElementById("memoAuthorSelect");
+  try {
+    const savedOwner = localStorage.getItem(MY_PHONE_OWNER_KEY);
+    if (savedOwner) {
+      memoAuthorSelect.value = savedOwner;
+    }
+  } catch (e) {}
+
+  memoAuthorSelect.onchange = () => {
+    try {
+      localStorage.setItem(MY_PHONE_OWNER_KEY, memoAuthorSelect.value);
+    } catch (e) {}
+  };
+
+  function detectDeviceType() {
+    const ua = navigator.userAgent || "";
+    if (/iPhone/i.test(ua)) return "iPhone";
+    if (/iPad/i.test(ua)) return "iPad";
+    if (/Android/i.test(ua)) return "Galaxy/Android";
+    return "PC/웹";
+  }
+  document.getElementById("deviceLabelTag").textContent = `${detectDeviceType()} 자동 표시`;
 
   function loadLocal() {
     try {
       const raw = localStorage.getItem(LOCAL_KEY);
       if (raw) schedules = JSON.parse(raw);
+      const rawMemo = localStorage.getItem(LOCAL_MEMO_KEY);
+      if (rawMemo) memos = JSON.parse(rawMemo);
     } catch (e) {}
   }
 
@@ -405,12 +543,19 @@
     } catch (e) {}
   }
 
+  function saveLocalMemos() {
+    try {
+      localStorage.setItem(LOCAL_MEMO_KEY, JSON.stringify(memos));
+    } catch (e) {}
+  }
+
   loadLocal();
 
   try {
     if (typeof firebase !== "undefined") {
       firebase.initializeApp({ databaseURL: FIREBASE_DB_URL });
       dbRef = firebase.database().ref("family_schedules");
+      memoDbRef = firebase.database().ref("family_memos");
 
       dbRef.on("value", (snapshot) => {
         const val = snapshot.val();
@@ -420,6 +565,14 @@
         render();
       }, () => {
         document.getElementById("syncStatus").textContent = "🟡 기기 저장 모드";
+      });
+
+      memoDbRef.on("value", (snapshot) => {
+        const val = snapshot.val();
+        memos = val ? Object.keys(val).map(key => ({ id: key, ...val[key] })) : [];
+        memos.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        saveLocalMemos();
+        if (selectedMember === "대화창") renderMemos();
       });
     } else {
       document.getElementById("syncStatus").textContent = "🟡 기기 저장 모드";
@@ -433,6 +586,17 @@
     const m = String(date.getMonth() + 1).padStart(2, "0");
     const d = String(date.getDate()).padStart(2, "0");
     return `${y}-${m}-${d}`;
+  }
+
+  function formatDateTimeLabel(ts) {
+    if (!ts) return "";
+    const d = new Date(ts);
+    const m = d.getMonth() + 1;
+    const day = d.getDate();
+    const w = WEEKDAYS[d.getDay()];
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    return `${m}/${day}(${w}) ${hh}:${mm}`;
   }
 
   function parseDateStr(str) {
@@ -473,6 +637,22 @@
   }
 
   function render() {
+    const schedMain = document.getElementById("scheduleMainArea");
+    const chatArea = document.getElementById("chatBoardArea");
+    const fabBtn = document.getElementById("openAddBtn");
+
+    if (selectedMember === "대화창") {
+      schedMain.style.display = "none";
+      chatArea.style.display = "block";
+      fabBtn.style.display = "none";
+      renderMemos();
+      return;
+    }
+
+    schedMain.style.display = "block";
+    chatArea.style.display = "none";
+    fabBtn.style.display = "block";
+
     const weekSec = document.getElementById("weekSection");
     const calSec = document.getElementById("calendarSection");
 
@@ -491,8 +671,6 @@
 
   function renderWeekButtons() {
     const sunday = getSundayOfWeek(currentDate);
-
-    // 날짜 범위 대신 해당 월만 직관적으로 표시
     document.getElementById("weekRangeLabel").textContent = `${currentDate.getMonth() + 1}월`;
 
     const row = document.getElementById("weekdayRow");
@@ -619,6 +797,125 @@
       `;
     }).join("");
   }
+
+  // 💬 대화창(가족 메모) 렌더링
+  function renderMemos() {
+    const listEl = document.getElementById("memoList");
+    document.getElementById("memoCountTitle").textContent = `가족 메모 목록 (${memos.length}건)`;
+
+    if (memos.length === 0) {
+      listEl.innerHTML = `<div class="empty-msg">아직 남겨진 가족 메모가 없어요 💬<br>위 입력창에 첫 메시지를 남겨보세요!</div>`;
+      return;
+    }
+
+    listEl.innerHTML = memos.map(m => {
+      const color = MEMBER_COLORS[m.author] || "#FF8BA7";
+      const emoji = MEMBER_EMOJI[m.author] || "📱";
+      const timeStr = formatDateTimeLabel(m.updatedAt || m.createdAt);
+      const editedTag = m.updatedAt ? " (수정됨)" : "";
+      const phoneLabel = `${m.author} 폰${m.device ? ` · ${m.device}` : ""}`;
+      return `
+        <div class="memo-card" style="border-left-color:${color}">
+          <div class="memo-header">
+            <div class="memo-author-info">
+              <span class="member-badge" style="background:${color}">${emoji} ${escapeHtml(m.author)}</span>
+              <span class="memo-phone-tag">📱 ${escapeHtml(phoneLabel)}</span>
+              <span class="memo-time">${timeStr}${editedTag}</span>
+            </div>
+            <div class="card-actions">
+              <button class="icon-btn" onclick="startEditMemo('${m.id}')">✏️</button>
+              <button class="icon-btn" onclick="deleteMemo('${m.id}')">🗑️</button>
+            </div>
+          </div>
+          <div class="memo-body">${escapeHtml(m.text)}</div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  document.getElementById("saveMemoBtn").onclick = () => {
+    const text = document.getElementById("memoInputText").value.trim();
+    if (!text) {
+      alert("메모 내용을 입력해 주세요.");
+      return;
+    }
+
+    const author = memoAuthorSelect.value;
+    const device = detectDeviceType();
+    const editId = document.getElementById("editMemoId").value;
+
+    try {
+      localStorage.setItem(MY_PHONE_OWNER_KEY, author);
+    } catch (e) {}
+
+    if (editId) {
+      const updateData = {
+        author,
+        device,
+        text,
+        updatedAt: Date.now()
+      };
+      if (memoDbRef) {
+        memoDbRef.child(editId).update(updateData);
+      } else {
+        memos = memos.map(m => String(m.id) === String(editId) ? { ...m, ...updateData } : m);
+        saveLocalMemos();
+        renderMemos();
+      }
+      resetMemoComposer();
+      return;
+    }
+
+    const newRecord = {
+      author,
+      device,
+      text,
+      createdAt: Date.now()
+    };
+
+    if (memoDbRef) {
+      memoDbRef.push(newRecord);
+    } else {
+      memos.unshift({ id: String(Date.now()), ...newRecord });
+      saveLocalMemos();
+      renderMemos();
+    }
+    resetMemoComposer();
+  };
+
+  function resetMemoComposer() {
+    document.getElementById("editMemoId").value = "";
+    document.getElementById("memoInputText").value = "";
+    document.getElementById("saveMemoBtn").textContent = "남기기 💌";
+    document.getElementById("cancelMemoEditBtn").style.display = "none";
+  }
+
+  window.startEditMemo = (id) => {
+    const target = memos.find(m => String(m.id) === String(id));
+    if (!target) return;
+    document.getElementById("editMemoId").value = target.id;
+    document.getElementById("memoInputText").value = target.text;
+    memoAuthorSelect.value = target.author || memoAuthorSelect.value;
+    document.getElementById("saveMemoBtn").textContent = "수정 완료 ✅";
+    document.getElementById("cancelMemoEditBtn").style.display = "inline-block";
+    document.getElementById("memoInputText").focus();
+  };
+
+  document.getElementById("cancelMemoEditBtn").onclick = resetMemoComposer;
+
+  window.deleteMemo = (id) => {
+    if (!confirm("이 메모를 삭제할까요? (모든 가족 기기에서 함께 삭제됩니다)")) return;
+    if (memoDbRef) {
+      memoDbRef.child(id).remove();
+    } else {
+      memos = memos.filter(m => String(m.id) !== String(id));
+      saveLocalMemos();
+      renderMemos();
+    }
+    if (document.getElementById("editMemoId").value === String(id)) {
+      resetMemoComposer();
+    }
+  };
 
   function escapeHtml(str) {
     return String(str).replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
