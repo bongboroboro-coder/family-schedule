@@ -281,6 +281,50 @@
       white-space: pre-wrap; word-break: break-word;
     }
 
+    .photo-pick-row {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px;
+    }
+    .btn-photo-pick {
+      border: 1.5px dashed var(--primary); background: #FFF7F9; color: #C92A54;
+      padding: 6px 12px; border-radius: 12px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .photo-count-hint { font-size: 11px; color: var(--sub); }
+    .composer-previews {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px;
+    }
+    .preview-item {
+      position: relative; aspect-ratio: 1 / 1; border-radius: 10px; overflow: hidden; border: 1px solid var(--border);
+    }
+    .preview-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .preview-remove {
+      position: absolute; top: 2px; right: 2px; width: 20px; height: 20px;
+      border: none; border-radius: 50%; background: rgba(0,0,0,0.65); color: white;
+      font-size: 11px; font-weight: 700; cursor: pointer; line-height: 1;
+    }
+    .memo-photos {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px;
+    }
+    .memo-thumb {
+      width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 10px;
+      cursor: pointer; border: 1px solid var(--border); display: block;
+    }
+    .lightbox-backdrop {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.88);
+      z-index: 80; flex-direction: column; justify-content: center; align-items: center; padding: 16px;
+    }
+    .lightbox-backdrop.open { display: flex; }
+    .lightbox-img {
+      max-width: 100%; max-height: 78vh; border-radius: 12px; object-fit: contain;
+    }
+    .lightbox-controls {
+      display: flex; gap: 12px; margin-top: 14px; align-items: center;
+    }
+    .lightbox-btn {
+      border: none; background: rgba(255,255,255,0.2); color: white;
+      padding: 8px 16px; border-radius: 12px; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .lightbox-counter { color: white; font-size: 13px; font-weight: 700; }
+
     /* 모달 */
     .modal-backdrop {
       display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45);
@@ -411,7 +455,14 @@
       <span class="device-hint" id="deviceLabelTag">폰 자동 표시</span>
     </div>
     <input type="hidden" id="editMemoId" />
-    <textarea class="chat-textarea" id="memoInputText" placeholder="가족들에게 남길 메모나 하고 싶은 말을 적어주세요! (예: 오늘 하윤이 데리러 제가 갈게요 😊)"></textarea>
+    <textarea class="chat-textarea" id="memoInputText" placeholder="가족들에게 남길 메모나 하고 싶은 말을 적어주세요! (예: 오늘도 행복한 윤윤 패밀리 사랑해 😊)"></textarea>
+    <input type="file" id="memoPhotoInput" accept="image/*" multiple style="display:none;" />
+    <div class="photo-pick-row">
+      <button type="button" class="btn-photo-pick" id="pickPhotoBtn">📷 사진 첨부 (최대 10장)</button>
+      <span class="photo-count-hint" id="photoCountHint">선택된 사진 0/10장</span>
+    </div>
+    <div class="composer-previews" id="composerPreviews"></div>
+    
     <div class="composer-actions">
       <span class="lock-info-txt">🔒 작성한 폰에서만 수정·삭제 가능</span>
       <div class="composer-btn-group">
@@ -534,6 +585,16 @@
   </div>
 </div>
 
+  <div class="lightbox-backdrop" id="photoLightbox" onclick="closePhotoLightbox()">
+  <img class="lightbox-img" id="lightboxImg" src="" alt="확대 사진" onclick="event.stopPropagation()" />
+  <div class="lightbox-controls" onclick="event.stopPropagation()">
+    <button type="button" class="lightbox-btn" id="prevPhotoBtn">◀ 이전</button>
+    <span class="lightbox-counter" id="lightboxCounter">1 / 1</span>
+    <button type="button" class="lightbox-btn" id="nextPhotoBtn">다음 ▶</button>
+    <button type="button" class="lightbox-btn" onclick="closePhotoLightbox()">닫기 ✕</button>
+  </div>
+</div>
+  
 <script>
   const FIREBASE_DB_URL = "https://family-68977-default-rtdb.firebaseio.com";
   const LOCAL_KEY = "family_schedule_backup_v2";
@@ -598,6 +659,13 @@
   let pickedRepeatDays = new Set();
   let startupAlertShown = false;
 
+  const MAX_MEMO_PHOTOS = 10;
+  const MAX_PHOTO_SIDE = 700;
+  const PHOTO_JPEG_QUALITY = 0.65;
+  let selectedPhotoDataUrls = [];
+  let lightboxPhotos = [];
+  let lightboxIndex = 0;
+  
   const memoAuthorSelect = document.getElementById("memoAuthorSelect");
   try {
     const savedOwner = localStorage.getItem(MY_PHONE_OWNER_KEY);
@@ -1004,6 +1072,15 @@
       const phoneLabel = `${m.author} 폰${m.device ? ` · ${m.device}` : ""}`;
       const isMine = canManageMemo(m);
 
+      const photoList = Array.isArray(m.photos) ? m.photos : [];
+      const photosHtml = photoList.length > 0
+        ? `<div class="memo-photos">${
+            photoList.map((src, idx) =>
+              `<img class="memo-thumb" src="${escapeHtml(src)}" alt="첨부사진 ${idx + 1}" loading="lazy" onclick='openPhotoLightbox(${JSON.stringify(photoList)}, ${idx})' />`
+            ).join("")
+          }</div>`
+        : "";
+      
       return `
         <div class="memo-card" style="border-left-color:${color}">
           <div class="memo-header">
@@ -1026,14 +1103,119 @@
     }).join("");
   }
 
-  document.getElementById("saveMemoBtn").onclick = () => {
-    const text = document.getElementById("memoInputText").value.trim();
-    if (!text) {
-      alert("메모 내용을 입력해 주세요.");
+  const memoPhotoInput = document.getElementById("memoPhotoInput");
+  const pickPhotoBtn = document.getElementById("pickPhotoBtn");
+
+  pickPhotoBtn.onclick = () => memoPhotoInput.click();
+
+  function compressImageFile(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("파일 읽기 실패"));
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("이미지 변환 실패"));
+        img.onload = () => {
+          let w = img.width;
+          let h = img.height;
+          if (w > h && w > MAX_PHOTO_SIDE) {
+            h = Math.round((h * MAX_PHOTO_SIDE) / w);
+            w = MAX_PHOTO_SIDE;
+          } else if (h >= w && h > MAX_PHOTO_SIDE) {
+            w = Math.round((w * MAX_PHOTO_SIDE) / h);
+            h = MAX_PHOTO_SIDE;
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, w);
+          canvas.height = Math.max(1, h);
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", PHOTO_JPEG_QUALITY));
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  memoPhotoInput.onchange = async (e) => {
+    const files = Array.from(e.target.files || []);
+    memoPhotoInput.value = "";
+    if (!files.length) return;
+
+    const remain = MAX_MEMO_PHOTOS - selectedPhotoDataUrls.length;
+    if (remain <= 0) {
+      alert(`사진은 한 메모당 최대 ${MAX_MEMO_PHOTOS}장까지 올릴 수 있어요.`);
       return;
     }
 
-    const author = memoAuthorSelect.value;
+    const imageFiles = files.filter(f => f.type && f.type.startsWith("image/")).slice(0, remain);
+    if (files.length > remain) {
+      alert(`최대 ${MAX_MEMO_PHOTOS}장까지만 가능해서 ${remain}장만 처리할게요.`);
+    }
+
+    for (const f of imageFiles) {
+      try {
+        const compressedDataUrl = await compressImageFile(f);
+        selectedPhotoDataUrls.push(compressedDataUrl);
+      } catch (err) {}
+    }
+    renderComposerPreviews();
+  };
+
+  function renderComposerPreviews() {
+    const wrap = document.getElementById("composerPreviews");
+    document.getElementById("photoCountHint").textContent = `선택된 사진 ${selectedPhotoDataUrls.length}/${MAX_MEMO_PHOTOS}장`;
+    wrap.innerHTML = selectedPhotoDataUrls.map((src, idx) => `
+      <div class="preview-item">
+        <img src="${src}" alt="미리보기 ${idx + 1}" />
+        <button type="button" class="preview-remove" onclick="removeSelectedPhoto(${idx})">✕</button>
+      </div>
+    `).join("");
+  }
+
+  window.removeSelectedPhoto = (idx) => {
+    selectedPhotoDataUrls.splice(idx, 1);
+    renderComposerPreviews();
+  };
+
+  window.openPhotoLightbox = (urls, startIdx = 0) => {
+    if (!Array.isArray(urls) || !urls.length) return;
+    lightboxPhotos = urls;
+    lightboxIndex = startIdx;
+    updateLightboxUI();
+    document.getElementById("photoLightbox").classList.add("open");
+  };
+
+  window.closePhotoLightbox = () => {
+    document.getElementById("photoLightbox").classList.remove("open");
+  };
+
+  function updateLightboxUI() {
+    document.getElementById("lightboxImg").src = lightboxPhotos[lightboxIndex] || "";
+    document.getElementById("lightboxCounter").textContent = `${lightboxIndex + 1} / ${lightboxPhotos.length}`;
+  }
+
+  document.getElementById("prevPhotoBtn").onclick = () => {
+    if (!lightboxPhotos.length) return;
+    lightboxIndex = (lightboxIndex - 1 + lightboxPhotos.length) % lightboxPhotos.length;
+    updateLightboxUI();
+  };
+
+  document.getElementById("nextPhotoBtn").onclick = () => {
+    if (!lightboxPhotos.length) return;
+    lightboxIndex = (lightboxIndex + 1) % lightboxPhotos.length;
+    updateLightboxUI();
+  };
+
+  document.getElementById("saveMemoBtn").onclick = () => {
+    const text = document.getElementById("memoInputText").value.trim();
+    if (!text && selectedPhotoDataUrls.length === 0) {
+      alert("메모 내용이나 사진을 선택해 주세요.");
+      return;
+    }
+
+    const author = normalizeMemberName(memoAuthorSelect.value);
     const device = detectDeviceType();
     const editId = document.getElementById("editMemoId").value;
 
@@ -1049,7 +1231,9 @@
         resetMemoComposer();
         return;
       }
-      const updateData = { author, device, deviceId: MY_DEVICE_ID, text, updatedAt: nowTs };
+      const existingPhotos = Array.isArray(target.photos) ? target.photos : [];
+      const mergedPhotos = [...existingPhotos, ...selectedPhotoDataUrls].slice(0, MAX_MEMO_PHOTOS);
+      const updateData = { author, device, deviceId: MY_DEVICE_ID, text, photos: mergedPhotos, updatedAt: nowTs };
       if (memoDbRef) {
         memoDbRef.child(editId).update(updateData);
       } else {
@@ -1061,7 +1245,7 @@
       return;
     }
 
-    const newRecord = { author, device, deviceId: MY_DEVICE_ID, text, createdAt: nowTs };
+    const newRecord = { author, device, deviceId: MY_DEVICE_ID, text, photos: [...selectedPhotoDataUrls], createdAt: nowTs };
     if (memoDbRef) {
       memoDbRef.push(newRecord);
     } else {
@@ -1075,6 +1259,8 @@
   function resetMemoComposer() {
     document.getElementById("editMemoId").value = "";
     document.getElementById("memoInputText").value = "";
+    selectedPhotoDataUrls = [];
+    renderComposerPreviews();
     document.getElementById("saveMemoBtn").textContent = "남기기 💌";
     document.getElementById("cancelMemoEditBtn").style.display = "none";
   }
