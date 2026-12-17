@@ -1098,6 +1098,7 @@
             ` : ""}
           </div>
           <div class="memo-body">${escapeHtml(m.text)}</div>
+          ${photosHtml}
         </div>
       `;
     }).join("");
@@ -1247,7 +1248,11 @@
 
     const newRecord = { author, device, deviceId: MY_DEVICE_ID, text, photos: [...selectedPhotoDataUrls], createdAt: nowTs };
     if (memoDbRef) {
-      memoDbRef.push(newRecord);
+      memoDbRef.push(newRecord, (err) => {
+        if (err) {
+          alert("사진 용량이 커서 저장에 실패했어요. 장수를 줄이거나 다시 시도해 주세요.");
+        }
+      });
     } else {
       memos.unshift({ id: String(nowTs), ...newRecord });
       saveLocalMemos();
