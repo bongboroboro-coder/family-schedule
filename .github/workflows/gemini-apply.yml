@@ -42,9 +42,9 @@ jobs:
           python3 - << 'EOF'
           import json, os, urllib.request
 
-          api_key = os.environ["GEMINI_API_KEY"]
+          api_key = os.environ["GEMINI_API_KEY"].strip()
           instruction = os.environ["INSTRUCTION"]
-          target_file = os.environ["TARGET_FILE"]
+          target_file = os.environ["TARGET_FILE"].strip()
 
           with open(target_file, "r", encoding="utf-8") as f:
               original = f.read()
@@ -68,11 +68,18 @@ jobs:
               ]
           }
 
-          url = f"[https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=](https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=){api_key}"
+          url = "
+          https://generativelanguage.googleapis.com/v1beta/models/gemini-
+          2.5-flash:generateContent
+          (https://generativelanguage.googleapis.com/v1beta/models/gemini-
+          2.5-flash:generateContent)"
           req = urllib.request.Request(
               url,
               data=json.dumps(payload).encode("utf-8"),
-              headers={"Content-Type": "application/json"},
+              headers={
+                  "Content-Type": "application/json",
+                  "x-goog-api-key": api_key,
+              },
               method="POST",
           )
           with urllib.request.urlopen(req, timeout=120) as resp:
