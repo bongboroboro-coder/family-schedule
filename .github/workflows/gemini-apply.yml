@@ -40,7 +40,7 @@ jobs:
           TARGET_FILE: ${{ inputs.target_file }}
         run: |
           python3 - << 'EOF'
-          import base64, json, os, urllib.request
+          import base64, json, os, urllib.error, urllib.request
 
           api_key = os.environ["GEMINI_API_KEY"].strip()
           instruction = os.environ["INSTRUCTION"]
@@ -83,8 +83,12 @@ jobs:
               },
               method="POST",
           )
-          with urllib.request.urlopen(req, timeout=120) as resp:
-              data = json.loads(resp.read().decode("utf-8"))
+          try:
+              with urllib.request.urlopen(req, timeout=120) as resp:
+                  data = json.loads(resp.read().decode("utf-8"))
+          except urllib.error.HTTPError as e:
+              print("HTTP ERROR:", e.code, e.read().decode("utf-8", errors="replace"))
+              raise
 
           text = data["candidates"][0]["content"]["parts"][0]["text"]
           cleaned = text.strip()
