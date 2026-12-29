@@ -4,13 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       instruction:
-        description: '수정 요청 (예: 메모장 사진 누르면 양손 확대되게 해줘)'
+        description: "수정 요청"
         required: true
         type: string
       target_file:
-        description: '수정할 파일 경로'
+        description: "수정할 파일 경로"
         required: true
-        default: 'index.html'
+        default: "index.html"
         type: string
 
 permissions:
@@ -49,13 +49,11 @@ jobs:
           with open(target_file, "r", encoding="utf-8") as f:
               original = f.read()
 
-          prompt = f"""
-          다음 파일({target_file})을 수정해줘.
+          prompt = f"""다음 파일({target_file})을 수정해줘.
           요청사항: {instruction}
           규칙:
           1. 기존 실시간 동기화(Firebase/방 코드)와 테마 구조는 최대한 유지해줘.
-          2. 설명이나 마크다운 코드블록(```) 없이 수정된 전체 파일 내용만 출력해줘.
-          """
+          2. 설명이나 마크다운 코드블록(```) 없이 수정된 전체 파일 내용만 출력해줘."""
 
           payload = {
               "contents": [
@@ -68,11 +66,7 @@ jobs:
               ]
           }
 
-          url = "
-          https://generativelanguage.googleapis.com/v1beta/models/gemini-
-          2.5-flash:generateContent
-          (https://generativelanguage.googleapis.com/v1beta/models/gemini-
-          2.5-flash:generateContent)"
+          url = "[https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent](https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent)"
           req = urllib.request.Request(
               url,
               data=json.dumps(payload).encode("utf-8"),
