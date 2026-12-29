@@ -40,7 +40,7 @@ jobs:
           TARGET_FILE: ${{ inputs.target_file }}
         run: |
           python3 - << 'EOF'
-          import json, os, urllib.request
+          import base64, json, os, urllib.request
 
           api_key = os.environ["GEMINI_API_KEY"].strip()
           instruction = os.environ["INSTRUCTION"]
@@ -49,11 +49,13 @@ jobs:
           with open(target_file, "r", encoding="utf-8") as f:
               original = f.read()
 
-          prompt = f"""다음 파일({target_file})을 수정해줘.
-          요청사항: {instruction}
-          규칙:
-          1. 기존 실시간 동기화(Firebase/방 코드)와 테마 구조는 최대한 유지해줘.
-          2. 설명이나 마크다운 코드블록(```) 없이 수정된 전체 파일 내용만 출력해줘."""
+          prompt = (
+              f"다음 파일({target_file})을 수정해줘.\n"
+              f"요청사항: {instruction}\n"
+              "규칙:\n"
+              "1. 기존 실시간 동기화(Firebase/방 코드)와 테마 구조는 최대한 유지해줘.\n"
+              "2. 설명이나 마크다운 코드블록(```) 없이 수정된 전체 파일 내용만 출력해줘."
+          )
 
           payload = {
               "contents": [
@@ -66,7 +68,12 @@ jobs:
               ]
           }
 
-          url = "[https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent](https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent)"
+          url_b64 = (
+              "aHR0cHM6Ly9nZW5lcmF0aXZlbGFuZ3VhZ2UuZ29vZ2xlYXBpcy5jb20v"
+              "djFiZXRhL21vZGVscy9nZW1pbmktMi41LWZsYXNoOmdlbmVyYXRlQ29udGVudA=="
+          )
+          url = base64.b64decode(url_b64).decode("utf-8")
+
           req = urllib.request.Request(
               url,
               data=json.dumps(payload).encode("utf-8"),
