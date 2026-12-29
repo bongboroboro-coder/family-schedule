@@ -1,0 +1,116 @@
+name: Gemini Apply Request
+
+on:
+  workflow_dispatch:
+    inputs:
+      instruction:
+        description: '수정 요청 (예: 메모장 사진 누르면 양손 확대되게 해줘)'
+        required: true
+        type: string
+      target_file:
+        description: '수정할 파일 경로'
+        required: true
+        default: 'index.html'
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create feature branch
+        id: branch
+        run: |
+          BRANCH="gemini/update-$(date +%Y%m%d-%H%M%S)"
+          git checkout -b "$BRANCH"
+          echo "name=$BRANCH" >> "$GITHUB_OUTPUT"
+
+      - name: Generate updated file with Gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          INSTRUCTION: ${{ inputs.instruction }}
+          TARGET_FILE: ${{ inputs.target_file }}
+        run: |
+          python3 - << 'EOF'
+          import json, os, urllib.request
+
+          api_key = os.environ["GEMINI_API_KEY"]
+          instruction = os.environ["INSTRUCTION"]
+          target_file = os.environ["TARGET_FILE"]
+
+          with open(target_file, "r", encoding="utf-8") as f:
+              original = f.read()
+
+          prompt = f"""
+          다음 파일({target_file})을 수정해줘.
+          요청사항: {instruction}
+          규칙:
+          1. 기존 실시간 동기화(Firebase/방 코드)와 테마 구조는 최대한 유지해줘.
+          2. 설명이나 마크다운 코드블록(```) 없이 수정된 전체 파일 내용만 출력해줘.
+          """
+
+          payload = {
+              "contents": [
+                  {
+                      "parts": [
+                          {"text": prompt},
+                          {"text": original}
+                      ]
+                  }
+              ]
+          }
+
+          url = f"[https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=](https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=){api_key}"
+          req = urllib.request.Request(
+              url,
+              data=json.dumps(payload).encode("utf-8"),
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(req, timeout=120) as resp:
+              data = json.loads(resp.read().decode("utf-8"))
+
+          text = data["candidates"][0]["content"]["parts"][0]["text"]
+          cleaned = text.strip()
+          if cleaned.startswith("```"):
+              lines = cleaned.splitlines()
+              lines = lines[1:]
+              if lines and lines[-1].strip().startswith("```"):
+                  lines = lines[:-1]
+              cleaned = "\n".join(lines)
+
+          with open(target_file, "w", encoding="utf-8") as f:
+              f.write(cleaned)
+          EOF
+
+      - name: Commit and push branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "${{ inputs.target_file }}"
+          if git diff --cached --quiet; then
+            echo "변경 사항이 없습니다."
+            exit 0
+          fi
+          git commit -m "feat: ${{ inputs.instruction }}"
+          git push -u origin "${{ steps.branch.outputs.name }}"
+
+      - name: Open Pull Request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_BRANCH: ${{ steps.branch.outputs.name }}
+          INSTRUCTION: ${{ inputs.instruction }}
+        run: |
+          gh pr create \
+            --base main \
+            --head "$HEAD_BRANCH" \
+            --title "Gemini: $INSTRUCTION" \
+            --body "Automated update requested via workflow_dispatch."
