@@ -315,6 +315,9 @@
     .lightbox-backdrop.open { display: flex; }
     .lightbox-img {
       max-width: 100%; max-height: 78vh; border-radius: 12px; object-fit: contain;
+      touch-action: none;
+      transform-origin: center center;
+      transition: transform 0.08s ease-out;
     }
     .lightbox-controls {
       display: flex; gap: 12px; margin-top: 14px; align-items: center;
@@ -665,6 +668,16 @@
   let selectedPhotoDataUrls = [];
   let lightboxPhotos = [];
   let lightboxIndex = 0;
+
+  let zoomScale = 1;
+  let zoomPanX = 0;
+  let zoomPanY = 0;
+  let pinchStartDist = 0;
+  let pinchStartScale = 1;
+  let panStartX = 0;
+  let panStartY = 0;
+  let isPinching = false;
+  let isPanning = false;
   
   const memoAuthorSelect = document.getElementById("memoAuthorSelect");
   try {
@@ -1192,10 +1205,83 @@
     document.getElementById("photoLightbox").classList.remove("open");
   };
 
+  const lightboxImgEl = document.getElementById("lightboxImg");
+
+  function applyLightboxTransform(animate = true) {
+    lightboxImgEl.style.transition = animate ? "transform 0.08s ease-out" : "none";
+    lightboxImgEl.style.transform = `translate(${zoomPanX}px, ${zoomPanY}px) scale(${zoomScale})`;
+  }
+
+  function resetLightboxZoom() {
+    zoomScale = 1;
+    zoomPanX = 0;
+    zoomPanY = 0;
+    pinchStartDist = 0;
+    isPinching = false;
+    isPanning = false;
+    applyLightboxTransform(false);
+  }
+
+  function getTouchDistance(touches) {
+    const dx = touches[0].clientX - touches[1].clientX;
+    const dy = touches[0].clientY - touches[1].clientY;
+    return Math.hypot(dx, dy);
+  }
+
   function updateLightboxUI() {
-    document.getElementById("lightboxImg").src = lightboxPhotos[lightboxIndex] || "";
+    resetLightboxZoom();
+    lightboxImgEl.src = lightboxPhotos[lightboxIndex] || "";
     document.getElementById("lightboxCounter").textContent = `${lightboxIndex + 1} / ${lightboxPhotos.length}`;
   }
+
+  lightboxImgEl.addEventListener("touchstart", (e) => {
+    if (e.touches.length === 2) {
+      e.preventDefault();
+      isPinching = true;
+      isPanning = false;
+      pinchStartDist = getTouchDistance(e.touches);
+      pinchStartScale = zoomScale;
+    } else if (e.touches.length === 1 && zoomScale > 1) {
+      e.preventDefault();
+      isPanning = true;
+      panStartX = e.touches[0].clientX - zoomPanX;
+      panStartY = e.touches[0].clientY - zoomPanY;
+    }
+  }, { passive: false });
+
+  lightboxImgEl.addEventListener("touchmove", (e) => {
+    if (e.touches.length === 2 && isPinching) {
+      e.preventDefault();
+      const dist = getTouchDistance(e.touches);
+      if (pinchStartDist > 0) {
+        const nextScale = pinchStartScale * (dist / pinchStartDist);
+        zoomScale = Math.min(4, Math.max(1, nextScale));
+        if (zoomScale === 1) {
+          zoomPanX = 0;
+          zoomPanY = 0;
+        }
+        applyLightboxTransform(false);
+      }
+    } else if (e.touches.length === 1 && isPanning && zoomScale > 1) {
+      e.preventDefault();
+      const maxPan = (zoomScale - 1) * 140;
+      zoomPanX = Math.max(-maxPan, Math.min(maxPan, e.touches[0].clientX - panStartX));
+      zoomPanY = Math.max(-maxPan, Math.min(maxPan, e.touches[0].clientY - panStartY));
+      applyLightboxTransform(false);
+    }
+  }, { passive: false });
+
+  lightboxImgEl.addEventListener("touchend", (e) => {
+    if (e.touches.length < 2) {
+      isPinching = false;
+    }
+    if (e.touches.length === 0) {
+      isPanning = false;
+      if (zoomScale <= 1.02) {
+        resetLightboxZoom();
+      }
+    }
+  });
 
   document.getElementById("prevPhotoBtn").onclick = () => {
     if (!lightboxPhotos.length) return;
