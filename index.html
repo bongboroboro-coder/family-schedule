@@ -13,6 +13,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-messaging-compat.js"></script>
   <style>
     :root {
       --bg: #FFF9F5;
@@ -1680,13 +1681,38 @@
     removeScheduleRecord(id);
   };
 
-  function requestAlarmPermission() {
-    if ("Notification" in window) {
-      Notification.requestPermission().then(res => {
-        if (res === "granted") alert("알람이 허용되었습니다! 설정하신 시간에 알려드릴게요 🔔");
-      });
-    }
+  BGtsjHmQjVnuc6iKOtHzaVbg5wC8TDQ9EBk5CnKMsV8IqgQTM6Uy72sq542R9VEq3cUrRZjg9mJgVUhKrrBRN6g
+
+async function registerPushToken() {
+  if (!("Notification" in window) || typeof firebase === "undefined" || !firebase.messaging) return;
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") return;
+
+  try {
+    const swReg = await navigator.serviceWorker.register("./firebase-messaging-sw.js");
+    const messaging = firebase.messaging();
+    const token = await messaging.getToken({
+      vapidKey: FCM_VAPID_KEY,
+      serviceWorkerRegistration: swReg
+    });
+    if (!token) return;
+
+    const author = normalizeMemberName(memoAuthorSelect.value);
+    await firebase.database().ref(`fcm_tokens/${MY_DEVICE_ID}`).set({
+      token,
+      author,
+      device: detectDeviceType(),
+      updatedAt: Date.now()
+    });
+    alert("알람 및 푸시 토큰이 등록되었습니다! 🔔");
+  } catch (e) {
+    alert("알람이 허용되었지만 푸시 토큰 등록에 실패했어요. (iOS는 홈 화면 앱에서 실행 필요)");
   }
+}
+
+function requestAlarmPermission() {
+  registerPushToken();
+}
 
   setInterval(() => {
     const now = new Date();
