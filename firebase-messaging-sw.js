@@ -4,7 +4,7 @@ importScripts("https://www.gstatic.com/firebasejs/9.22.2/firebase-messaging-comp
 firebase.initializeApp({
   apiKey: "AIzaSyC8453Wxvh0yqvvjgCAAZXL0C9YwXNdRhsQ",
   authDomain: "family-schedule-b3464.firebaseapp.com",
-  databaseURL: "https://family-schedule-b3464-default-rtdb.firebaseio.com",
+  databaseURL: "https://family-schedule-b3464-default-rtdb.asia-southeast1.firebasedatabase.app",
   projectId: "family-schedule-b3464",
   storageBucket: "family-schedule-b3464.firebasestorage.app",
   messagingSenderId: "1004534767855",
