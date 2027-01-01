@@ -2,13 +2,13 @@ importScripts("https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"
 importScripts("https://www.gstatic.com/firebasejs/9.22.2/firebase-messaging-compat.js");
 
 firebase.initializeApp({
-  apiKey: "YOUR_FIREBASE_API_KEY",
-  authDomain: "family-68977.firebaseapp.com",
-  databaseURL: "https://family-68977-default-rtdb.firebaseio.com",
-  projectId: "family-68977",
-  storageBucket: "family-68977.appspot.com",
-  messagingSenderId: "YOUR_SENDER_ID",
-  appId: "YOUR_APP_ID"
+  apiKey: "AIzaSyC8453Wxvh0yqvvjgCAAZXL0C9YwXNdRhsQ",
+  authDomain: "family-schedule-b3464.firebaseapp.com",
+  databaseURL: "https://family-schedule-b3464-default-rtdb.firebaseio.com",
+  projectId: "family-schedule-b3464",
+  storageBucket: "family-schedule-b3464.firebasestorage.app",
+  messagingSenderId: "1004534767855",
+  appId: "1:1004534767855:web:93f5b2b360a50142d6bb1a"
 });
 
 const messaging = firebase.messaging();
