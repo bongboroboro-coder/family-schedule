@@ -816,7 +816,15 @@
 
   try {
     if (typeof firebase !== "undefined") {
-      firebase.initializeApp({ databaseURL: FIREBASE_DB_URL });
+      firebase.initializeApp({
+  apiKey: "AIzaSyC8453Wxvh0yqvvjgCAAZXL0C9YwXNdRhsQ",
+  authDomain: "family-schedule-b3464.firebaseapp.com",
+  databaseURL: FIREBASE_DB_URL,
+  projectId: "family-schedule-b3464",
+  storageBucket: "family-schedule-b3464.firebasestorage.app",
+  messagingSenderId: "1004534767855",
+  appId: "1:1004534767855:web:93f5b2b360a50142d6bb1a"
+});
       dbRef = firebase.database().ref("family_schedules");
       memoDbRef = firebase.database().ref("family_memos");
 
