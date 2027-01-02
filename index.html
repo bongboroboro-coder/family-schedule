@@ -1769,10 +1769,26 @@ function requestAlarmPermission() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ prompt })
     });
-    const data = await res.json();
+
+    const rawBody = await res.text();
+    if (!res.ok) {
+      throw new Error(`프록시 오류 (${res.status}): ${rawBody.slice(0, 200)}`);
+    }
+    if (!rawBody) {
+      throw new Error("프록시 응답이 비어 있습니다.");
+    }
+
+    const data = JSON.parse(rawBody);
     const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
     const cleaned = raw.replace(/```json|```/g, "").trim();
-    return JSON.parse(cleaned);
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    const jsonStr = match ? match[0] : cleaned;
+
+    try {
+      return JSON.parse(jsonStr);
+    } catch {
+      throw new Error(`JSON 해석 실패: ${raw.slice(0, 200)}`);
+    }
   }
 
   function resolveTargetDate(dayStr) {
