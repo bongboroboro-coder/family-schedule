@@ -1775,6 +1775,14 @@ function requestAlarmPermission() {
     return JSON.parse(cleaned);
   }
 
+  function resolveTargetDate(dayStr) {
+    const d = new Date();
+    if (dayStr === "내일") d.setDate(d.getDate() + 1);
+    else if (dayStr === "모레") d.setDate(d.getDate() + 2);
+    else if (dayStr === "어제") d.setDate(d.getDate() - 1);
+    return typeof formatDateStr === "function" ? formatDateStr(d) : d.toISOString().slice(0, 10);
+  }
+
   document.getElementById("aiCmdBtn")?.addEventListener("click", async () => {
     const input = document.getElementById("aiCmdInput");
     const status = document.getElementById("aiCmdStatus");
@@ -1784,14 +1792,47 @@ function requestAlarmPermission() {
     status.textContent = "명령 해석 중...";
     try {
       const cmd = await parseFamilyCommand(text);
+      const targetDateStr = resolveTargetDate(cmd.day);
+
       const ok = confirm(
-        `[${cmd.member || "전체"}] ${cmd.day || ""} "${cmd.title || cmd.action}" 명령을 실행할까요?`
+        `[${cmd.member || "전체"}] ${cmd.day || targetDateStr} "${cmd.title || cmd.action}" 명령을 실행할까요?`
       );
       if (!ok) {
         status.textContent = "취소됨";
         return;
       }
-      status.textContent = "해석 완료: " + JSON.stringify(cmd);
+
+      if (cmd.action === "clear" || cmd.action === "delete") {
+        // 기존 앱의 getSchedulesForDate가 있으면 해당 날짜 일정을 기준으로 찾음
+        const dayItems = typeof getSchedulesForDate === "function"
+          ? getSchedulesForDate(new Date(targetDateStr))
+          : schedules;
+
+        const targets = dayItems.filter(item => {
+          const matchMember = !cmd.member || cmd.member === "전체" || item.member === cmd.member;
+          const matchTitle = cmd.action === "clear" || !cmd.title || (item.title || "").includes(cmd.title);
+          return matchMember && matchTitle;
+        });
+
+        if (targets.length === 0) {
+          status.textContent = "지울 일정이 없습니다.";
+          return;
+        }
+
+        for (const item of targets) {
+          if (typeof dbRef !== "undefined" && dbRef && item.id) {
+            await dbRef.child(item.id).remove();
+          } else {
+            schedules = schedules.filter(s => s.id !== item.id);
+          }
+        }
+        saveLocal();
+        render();
+        input.value = "";
+        status.textContent = `완료: ${targets.length}개 일정 삭제됨`;
+      } else {
+        status.textContent = "해석 완료(추가/이동은 다음 연결): " + JSON.stringify(cmd);
+      }
     } catch (e) {
       status.textContent = "오류: " + e.message;
     }
