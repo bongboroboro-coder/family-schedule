@@ -1714,7 +1714,7 @@ async function registerPushToken() {
     });
     alert("알람 및 푸시 토큰이 등록되었습니다! 🔔");
   } catch (e) {
-  alert("토큰 실패: " + (e?.code || e?.message || String(e)));
+  alert("토큰 실패: " + JSON.stringify({ code: e?.code, message: e?.message, name: e?.name, raw: String(e) }));
 }
 }
 
