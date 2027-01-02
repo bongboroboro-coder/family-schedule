@@ -1747,5 +1747,55 @@ function requestAlarmPermission() {
 
   render();
 </script>
+<div style="margin: 16px; padding: 12px; border: 1px solid #ddd; border-radius: 10px; background: #fff;">
+  <input id="aiCmdInput" type="text" placeholder="예: 오늘 채윤 일정 다 지워줘" style="width: 72%; padding: 8px; box-sizing: border-box;" />
+  <button id="aiCmdBtn" type="button" style="padding: 8px 12px; cursor: pointer;">실행</button>
+  <div id="aiCmdStatus" style="margin-top: 6px; font-size: 13px; color: #555;"></div>
+</div>
+
+<script>
+  const GEMINI_PROXY_URL = "https://gemini-proxy.bongboroboro.workers.dev";
+
+  async function parseFamilyCommand(text) {
+    const prompt = [
+      "너는 가족 일정 앱(family-schedule)의 명령 파서다.",
+      "사용자 입력을 아래 JSON 형식으로만 답해라. 설명 금지.",
+      '{"action":"add|move|delete|clear","member":"하윤|채윤|엄마|아빠|전체","title":"","day":"","time":"","note":""}',
+      "입력: " + text
+    ].join("\n");
+
+    const res = await fetch(GEMINI_PROXY_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt })
+    });
+    const data = await res.json();
+    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    const cleaned = raw.replace(/```json|```/g, "").trim();
+    return JSON.parse(cleaned);
+  }
+
+  document.getElementById("aiCmdBtn")?.addEventListener("click", async () => {
+    const input = document.getElementById("aiCmdInput");
+    const status = document.getElementById("aiCmdStatus");
+    const text = input.value.trim();
+    if (!text) return;
+
+    status.textContent = "명령 해석 중...";
+    try {
+      const cmd = await parseFamilyCommand(text);
+      const ok = confirm(
+        `[${cmd.member || "전체"}] ${cmd.day || ""} "${cmd.title || cmd.action}" 명령을 실행할까요?`
+      );
+      if (!ok) {
+        status.textContent = "취소됨";
+        return;
+      }
+      status.textContent = "해석 완료: " + JSON.stringify(cmd);
+    } catch (e) {
+      status.textContent = "오류: " + e.message;
+    }
+  });
+</script>
 </body>
 </html>
